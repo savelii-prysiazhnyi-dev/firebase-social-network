@@ -1,1 +1,51 @@
 @import 'tailwindcss';
+
+@theme {
+  --font-sans:
+    'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+    'Segoe UI', Roboto, sans-serif;
+
+  /* Surface & border hierarchy (Alloy obsidian palette) */
+  --color-bg-canvas: #050505;
+  --color-bg-sidebar: #0b0b0d;
+  --color-bg-surface: #121215;
+  --color-bg-elevated: #1a1a1f;
+  --color-bg-hover: #23232a;
+
+  --color-border-subtle: rgba(255, 255, 255, 0.08);
+  --color-border-strong: rgba(255, 255, 255, 0.16);
+  --color-backdrop: rgba(0, 0, 0, 0.72);
+
+  /* Text hierarchy */
+  --color-text-primary: #f4f4f6;
+  --color-text-secondary: #a1a1aa;
+  --color-text-muted: #6b6b76;
+
+  /* Brand & semantic accents */
+  --color-accent-primary: #4f86f7;
+  --color-accent-primary-hover: #3b73e8;
+  --color-accent-primary-soft: rgba(79, 134, 247, 0.14);
+
+  --color-danger: #ef4444;
+  --color-danger-soft: rgba(239, 68, 68, 0.14);
+
+  --color-success: #22c55e;
+  --color-success-soft: rgba(34, 197, 94, 0.14);
+
+  /* Reaction dislike token (swappable via data-accent-preset) */
+  --color-reaction-dislike: #ef4444;
+  --color-reaction-dislike-soft: rgba(239, 68, 68, 0.14);
+}
+
+:root[data-accent-preset='monochrome'] {
+  --color-reaction-dislike: #d4d4d8;
+  --color-reaction-dislike-soft: rgba(255, 255, 255, 0.1);
+}
+
+.alloy-spotlight {
+  background-image: radial-gradient(
+    ellipse at top,
+    rgba(255, 255, 255, 0.09),
+    transparent 65%
+  );
+}
