@@ -1,6 +1,8 @@
 import { FirebaseError } from 'firebase/app';
 import { ApiError } from '../../../lib/api';
 
+const GENERIC_ERROR_MESSAGE = 'Something went wrong. Please try again.';
+
 const FIREBASE_ERROR_MAP: Record<string, string> = {
   'auth/invalid-credential': 'Incorrect email or password.',
   'auth/user-not-found': 'No account found with this email.',
@@ -14,18 +16,28 @@ const FIREBASE_ERROR_MAP: Record<string, string> = {
   'auth/requires-recent-login':
     'For security, please sign out and sign back in before retrying.',
   'auth/network-request-failed':
-    'Network error. Check your connection or local Firebase Emulator.',
+    'Network error. Please check your connection and try again.',
 };
 
 export function formatAuthError(error: unknown): string {
   if (error instanceof ApiError) {
     return error.message;
   }
+
   if (error instanceof FirebaseError) {
-    return FIREBASE_ERROR_MAP[error.code] ?? error.message;
+    const mapped = FIREBASE_ERROR_MAP[error.code];
+    if (mapped) {
+      return mapped;
+    }
+    if (import.meta.env.DEV) {
+      console.error('[Auth] Unmapped Firebase error:', error.code, error);
+    }
+    return GENERIC_ERROR_MESSAGE;
   }
-  if (error instanceof Error) {
-    return error.message;
+
+  if (import.meta.env.DEV && error instanceof Error) {
+    console.error('[Auth] Unexpected error:', error);
   }
-  return 'Something went wrong. Please try again.';
+
+  return GENERIC_ERROR_MESSAGE;
 }

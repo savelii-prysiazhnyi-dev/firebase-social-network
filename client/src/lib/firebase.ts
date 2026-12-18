@@ -22,7 +22,16 @@ export const firebaseApp = initializeApp(firebaseConfig);
 export const auth = getAuth(firebaseApp);
 export const storage = getStorage(firebaseApp);
 
-if (import.meta.env.VITE_USE_EMULATORS === 'true') {
+const isLocalhost =
+  typeof window !== 'undefined' &&
+  (window.location.hostname === 'localhost' ||
+    window.location.hostname === '127.0.0.1');
+
+const shouldUseEmulators =
+  import.meta.env.VITE_USE_EMULATORS === 'true' ||
+  (isLocalhost && firebaseConfig.projectId.startsWith('demo-'));
+
+if (shouldUseEmulators) {
   connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
   connectStorageEmulator(storage, '127.0.0.1', 9199);
 }

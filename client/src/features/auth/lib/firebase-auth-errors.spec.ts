@@ -1,0 +1,34 @@
+import { FirebaseError } from 'firebase/app';
+import { describe, expect, it } from 'vitest';
+import { ApiError } from '../../../lib/api';
+import { formatAuthError } from './firebase-auth-errors';
+
+describe('formatAuthError', () => {
+  it('returns friendly messages for known Firebase Auth error codes', () => {
+    const err = new FirebaseError(
+      'auth/invalid-credential',
+      'Firebase: Error (auth/invalid-credential).',
+    );
+    expect(formatAuthError(err)).toBe('Incorrect email or password.');
+  });
+
+  it('never leaks raw unmapped FirebaseError messages to the UI', () => {
+    const err = new FirebaseError(
+      'auth/api-key-not-valid.-please-pass-a-valid-api-key.',
+      'Firebase: Error (auth/api-key-not-valid.-please-pass-a-valid-api-key.).',
+    );
+    const formatted = formatAuthError(err);
+    expect(formatted).toBe('Something went wrong. Please try again.');
+    expect(formatted).not.toContain('Firebase:');
+    expect(formatted).not.toContain('api-key');
+  });
+
+  it('preserves structured ApiError messages from the backend', () => {
+    const err = new ApiError({
+      statusCode: 400,
+      error: 'Bad Request',
+      message: 'First name is required',
+    });
+    expect(formatAuthError(err)).toBe('First name is required');
+  });
+});
