@@ -119,7 +119,14 @@ export function AuthModal() {
 
   useEffect(() => {
     if (authModalStep === 'complete-profile' && profile) {
-      setFirstName(prev => prev || profile.firstName);
+      // Email sign-ups get a placeholder first name derived from the address;
+      // start those users with an empty field instead of "jane.doe42".
+      const derived = profile.email?.split('@')[0]?.slice(0, 60);
+      const isPlaceholderName =
+        !profile.lastName && !profile.bio && profile.firstName === derived;
+      setFirstName(
+        prev => prev || (isPlaceholderName ? '' : profile.firstName),
+      );
       setLastName(prev => prev || profile.lastName);
       setBio(prev => prev || profile.bio);
     }
@@ -203,11 +210,8 @@ export function AuthModal() {
         );
         return;
       }
-      const synced = await syncUserProfile({});
+      await syncUserProfile({});
       await refreshProfile();
-      setFirstName(synced.firstName);
-      setLastName(synced.lastName);
-      setBio(synced.bio);
       setAuthModalStep('complete-profile');
     });
 

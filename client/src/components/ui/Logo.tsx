@@ -16,12 +16,12 @@ export function LogoMark({ size = 24, className }: LogoMarkProps) {
       className={className}
     >
       <path
-        d="M17.2 7.4A7 7 0 1 0 17.2 16.6"
+        d="M16.5 6.64A7 7 0 1 0 16.5 17.36"
         stroke="currentColor"
         strokeWidth="2.4"
         strokeLinecap="round"
       />
-      <circle cx="18.2" cy="12" r="1.8" className="fill-accent-primary" />
+      <circle cx="17.4" cy="12" r="2.1" className="fill-accent-primary" />
     </svg>
   );
 }
