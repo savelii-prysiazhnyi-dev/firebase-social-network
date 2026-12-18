@@ -1,125 +1,176 @@
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { Link, NavLink } from 'react-router-dom';
 import { useAuth } from '../../features/auth/hooks';
 import { Avatar } from '../ui/Avatar';
+import { Button } from '../ui/Button';
+import { Icon, type IconName } from '../ui/Icon';
+import { Wordmark } from '../ui/Logo';
 
 interface SidebarProps {
   onNewPostClick: () => void;
 }
 
-const navItemBase =
-  'flex min-h-10 items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition focus-visible:ring-2 focus-visible:ring-accent-primary focus-visible:outline-none';
+const ITEM =
+  'group flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium transition-colors';
+const ITEM_IDLE =
+  'text-text-secondary hover:bg-bg-hover hover:text-text-primary';
+const ITEM_ACTIVE = 'bg-bg-hover text-text-primary';
+
+function NavIcon({ name, active }: { name: IconName; active: boolean }) {
+  return (
+    <Icon
+      name={name}
+      size={17}
+      className={active ? 'text-accent-primary' : 'text-text-muted'}
+    />
+  );
+}
 
 export function Sidebar({ onNewPostClick }: SidebarProps) {
-  const { firebaseUser, profile, isVerified, requireVerifiedAuth } = useAuth();
-  const navigate = useNavigate();
-
-  const handleMyProfileClick = () => {
-    if (!requireVerifiedAuth('Sign in to view your profile')) return;
-    if (firebaseUser) {
-      void navigate(`/users/${firebaseUser.uid}`);
-    }
-  };
+  const {
+    firebaseUser,
+    profile,
+    isVerified,
+    openAuthModal,
+    requireVerifiedAuth,
+  } = useAuth();
+  const signedIn = Boolean(firebaseUser && isVerified);
+  const displayName =
+    profile?.displayName || firebaseUser?.displayName || 'Account';
 
   return (
     <aside
-      aria-label="Primary navigation"
-      className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-border-subtle bg-bg-sidebar px-3.5 py-4 md:flex"
+      aria-label="Primary"
+      className="fixed inset-y-0 left-0 z-30 hidden w-[232px] flex-col border-r border-border-subtle bg-bg-sidebar px-3 py-4 md:flex"
     >
-      {/* Brand */}
       <Link
         to="/"
-        className="mb-4 flex items-center gap-2.5 px-2 py-1 focus-visible:outline-none"
+        className="mb-5 rounded-lg px-2.5 py-1.5"
+        aria-label="Chirp home"
       >
-        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent-primary text-sm font-bold text-white">
-          C
-        </span>
-        <span className="text-base font-semibold tracking-tight text-text-primary">
-          Chirp
-        </span>
+        <Wordmark />
       </Link>
 
-      {/* Search (wired to feed search in Phase 5) */}
-      <div className="mb-4">
-        <label htmlFor="sidebar-search" className="sr-only">
-          Search posts
-        </label>
+      <div className="relative mb-4">
+        <Icon
+          name="search"
+          size={15}
+          className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-text-muted"
+        />
         <input
-          id="sidebar-search"
           type="search"
-          placeholder="Search posts..."
           disabled
-          title="Post search launches in Phase 5"
-          className="w-full cursor-not-allowed rounded-xl border border-border-subtle bg-bg-elevated px-3 py-2 text-xs text-text-secondary placeholder:text-text-muted opacity-75"
+          aria-label="Search posts"
+          title="Search is coming soon"
+          placeholder="Search"
+          className="h-9 w-full rounded-lg border border-border-subtle bg-bg-surface pr-3 pl-9 text-[13px] text-text-primary placeholder:text-text-muted disabled:cursor-not-allowed disabled:opacity-60"
         />
       </div>
 
-      {/* Nav links */}
-      <nav className="flex-1 space-y-1">
+      <nav aria-label="Main" className="flex-1 space-y-0.5">
         <NavLink
           to="/"
           end
           className={({ isActive }) =>
-            `${navItemBase} ${
-              isActive
-                ? 'bg-accent-primary-soft text-accent-primary'
-                : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary'
-            }`
+            `${ITEM} ${isActive ? ITEM_ACTIVE : ITEM_IDLE}`
           }
         >
-          <span>Feed</span>
+          {({ isActive }) => (
+            <>
+              <NavIcon name="home" active={isActive} />
+              Feed
+            </>
+          )}
         </NavLink>
 
-        <button
-          type="button"
-          onClick={handleMyProfileClick}
-          className={`${navItemBase} w-full text-left text-text-secondary hover:bg-bg-hover hover:text-text-primary`}
-        >
-          <span>My Profile</span>
-        </button>
+        {signedIn && firebaseUser ? (
+          <NavLink
+            to={`/users/${firebaseUser.uid}`}
+            className={({ isActive }) =>
+              `${ITEM} ${isActive ? ITEM_ACTIVE : ITEM_IDLE}`
+            }
+          >
+            {({ isActive }) => (
+              <>
+                <NavIcon name="user" active={isActive} />
+                Profile
+              </>
+            )}
+          </NavLink>
+        ) : (
+          <button
+            type="button"
+            onClick={() => requireVerifiedAuth('Sign in to view your profile')}
+            className={`${ITEM} ${ITEM_IDLE} w-full`}
+          >
+            <NavIcon name="user" active={false} />
+            Profile
+          </button>
+        )}
+
+        {signedIn && (
+          <NavLink
+            to="/settings"
+            className={({ isActive }) =>
+              `${ITEM} ${isActive ? ITEM_ACTIVE : ITEM_IDLE}`
+            }
+          >
+            {({ isActive }) => (
+              <>
+                <NavIcon name="sliders" active={isActive} />
+                Settings
+              </>
+            )}
+          </NavLink>
+        )}
       </nav>
 
-      {/* Primary blue CTA (Alloy-style) */}
-      <button
-        type="button"
+      <Button
+        variant="primary"
+        fullWidth
+        icon={<Icon name="plus" size={16} />}
         onClick={onNewPostClick}
-        className="mb-4 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-accent-primary px-4 py-2.5 text-sm font-medium text-white transition hover:bg-accent-primary-hover focus-visible:ring-2 focus-visible:ring-accent-primary focus-visible:outline-none"
+        className="mb-4"
       >
-        <span>New Post</span>
-        <span aria-hidden="true" className="text-base leading-none">
-          +
-        </span>
-      </button>
+        New post
+      </Button>
 
-      {/* Footer user bar (Alloy bottom-left style) */}
-      {firebaseUser && isVerified ? (
-        <div className="flex items-center justify-between gap-2 border-t border-border-subtle pt-3">
+      <div className="border-t border-border-subtle pt-3">
+        {signedIn && firebaseUser ? (
           <Link
             to={`/users/${firebaseUser.uid}`}
-            className="flex min-w-0 items-center gap-2.5 rounded-lg p-1 transition hover:bg-bg-hover focus-visible:ring-2 focus-visible:ring-accent-primary focus-visible:outline-none"
+            className="flex items-center gap-2.5 rounded-lg p-1.5 transition-colors hover:bg-bg-hover"
           >
             <Avatar
               src={profile?.photoURL ?? firebaseUser.photoURL}
-              name={profile?.displayName || firebaseUser.displayName || 'User'}
+              name={displayName}
               size="sm"
             />
-            <span className="truncate text-sm font-medium text-text-primary">
-              {profile?.displayName || firebaseUser.displayName || 'Account'}
+            <span className="min-w-0">
+              <span className="block truncate text-[13px] leading-tight font-medium text-text-primary">
+                {displayName}
+              </span>
+              <span className="block truncate text-xs leading-tight text-text-muted">
+                {firebaseUser.email}
+              </span>
             </span>
           </Link>
-          <Link
-            to="/settings"
-            aria-label="Account settings"
-            title="Account settings"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-text-secondary transition hover:bg-bg-hover hover:text-text-primary focus-visible:ring-2 focus-visible:ring-accent-primary focus-visible:outline-none"
-          >
-            ⚙
-          </Link>
-        </div>
-      ) : (
-        <div className="border-t border-border-subtle pt-3 text-xs text-text-muted">
-          Browsing as guest
-        </div>
-      )}
+        ) : (
+          <div className="flex items-center justify-between gap-2 p-1.5">
+            <span className="text-[13px] text-text-muted">
+              Browsing as guest
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                openAuthModal(firebaseUser ? 'verify-email' : 'sign-in')
+              }
+              className="rounded-md px-1.5 py-0.5 text-[13px] font-medium text-text-primary underline decoration-text-muted underline-offset-4 transition-colors hover:decoration-text-primary"
+            >
+              {firebaseUser ? 'Verify' : 'Sign in'}
+            </button>
+          </div>
+        )}
+      </div>
     </aside>
   );
 }

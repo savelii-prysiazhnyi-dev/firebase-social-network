@@ -5,29 +5,86 @@ import {
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
-  updateProfile,
 } from 'firebase/auth';
-import { type FormEvent, useEffect, useState } from 'react';
+import {
+  type ChangeEvent,
+  type FormEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { Alert } from '../../../components/ui/Alert';
+import { Avatar } from '../../../components/ui/Avatar';
+import { Button } from '../../../components/ui/Button';
+import { GoogleMark, Icon } from '../../../components/ui/Icon';
+import { LogoMark } from '../../../components/ui/Logo';
 import { Modal } from '../../../components/ui/Modal';
-import { Spinner } from '../../../components/ui/Spinner';
-import { apiClient } from '../../../lib/api';
+import {
+  PasswordField,
+  TextAreaField,
+  TextField,
+} from '../../../components/ui/TextField';
 import { auth } from '../../../lib/firebase';
+import { updateMyProfile } from '../../profile/api';
+import {
+  uploadUserAvatar,
+  validateAvatarFile,
+} from '../../profile/lib/avatar-upload';
 import { syncUserProfile } from '../api';
 import { useAuth } from '../hooks';
 import { formatAuthError } from '../lib/firebase-auth-errors';
-import type { UserProfile } from '../types';
+import type { AuthModalStep } from '../types';
 
-const inputClasses =
-  'w-full rounded-xl border border-border-subtle bg-bg-elevated px-3.5 py-2.5 text-sm text-text-primary placeholder:text-text-muted transition focus:border-border-strong focus:ring-2 focus:ring-accent-primary/40 focus:outline-none';
+const TITLES: Record<AuthModalStep, string> = {
+  'sign-in': 'Welcome back',
+  'sign-up': 'Create your account',
+  'forgot-password': 'Reset your password',
+  'verify-email': 'Check your inbox',
+  'complete-profile': 'Finish your profile',
+};
 
-const labelClasses = 'mb-1.5 block text-xs font-medium text-text-secondary';
+function TextLink({
+  children,
+  onClick,
+}: {
+  children: ReactNode;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="rounded font-medium text-text-primary underline decoration-text-muted underline-offset-4 transition-colors hover:decoration-text-primary"
+    >
+      {children}
+    </button>
+  );
+}
 
-const primaryBtnClasses =
-  'flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-accent-primary px-4 py-2.5 text-sm font-medium text-white transition hover:bg-accent-primary-hover disabled:cursor-not-allowed disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-accent-primary focus-visible:outline-none';
+function SkipLink({ onClick }: { onClick: () => void }) {
+  return (
+    <div className="mt-5 text-center">
+      <button
+        type="button"
+        onClick={onClick}
+        className="rounded text-[13px] text-text-muted underline underline-offset-4 transition-colors hover:text-text-secondary"
+      >
+        Skip for now
+      </button>
+    </div>
+  );
+}
 
-const secondaryBtnClasses =
-  'flex min-h-11 w-full items-center justify-center gap-2.5 rounded-xl border border-border-strong bg-bg-elevated px-4 py-2.5 text-sm font-medium text-text-primary transition hover:bg-bg-hover disabled:cursor-not-allowed disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-accent-primary focus-visible:outline-none';
+function Divider({ children }: { children: ReactNode }) {
+  return (
+    <div className="my-4 flex items-center gap-3 text-xs text-text-muted">
+      <span className="h-px flex-1 bg-border-subtle" />
+      {children}
+      <span className="h-px flex-1 bg-border-subtle" />
+    </div>
+  );
+}
 
 export function AuthModal() {
   const {
@@ -36,8 +93,8 @@ export function AuthModal() {
     authModalOpen,
     authModalStep,
     authModalPrompt,
-    closeAuthModal,
     skipAuthModal,
+    closeAuthModal,
     setAuthModalStep,
     refreshAuthUser,
     refreshProfile,
@@ -46,13 +103,14 @@ export function AuthModal() {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [bio, setBio] = useState('');
   const [busy, setBusy] = useState(false);
+  const [avatarBusy, setAvatarBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     setError(null);
@@ -67,23 +125,12 @@ export function AuthModal() {
     }
   }, [authModalStep, profile]);
 
-  const handleGoogleSignIn = async () => {
+  const run = async (task: () => Promise<void>) => {
     setBusy(true);
     setError(null);
+    setNotice(null);
     try {
-      const provider = new GoogleAuthProvider();
-      await signInWithPopup(auth, provider);
-      const synced = await syncUserProfile({});
-      await refreshProfile();
-      setFirstName(synced.firstName);
-      setLastName(synced.lastName);
-      setBio(synced.bio);
-
-      if (authModalStep === 'sign-up' || !synced.bio) {
-        setAuthModalStep('complete-profile');
-      } else {
-        closeAuthModal();
-      }
+      await task();
     } catch (err) {
       setError(formatAuthError(err));
     } finally {
@@ -91,11 +138,24 @@ export function AuthModal() {
     }
   };
 
-  const handleSignIn = async (e: FormEvent) => {
+  const handleGoogle = () =>
+    run(async () => {
+      await signInWithPopup(auth, new GoogleAuthProvider());
+      const synced = await syncUserProfile({});
+      await refreshProfile();
+      setFirstName(synced.firstName);
+      setLastName(synced.lastName);
+      setBio(synced.bio);
+      if (authModalStep === 'sign-up' || !synced.bio) {
+        setAuthModalStep('complete-profile');
+      } else {
+        closeAuthModal();
+      }
+    });
+
+  const handleSignIn = (e: FormEvent) => {
     e.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
+    return run(async () => {
       const cred = await signInWithEmailAndPassword(
         auth,
         email.trim(),
@@ -103,130 +163,101 @@ export function AuthModal() {
       );
       if (!cred.user.emailVerified) {
         setAuthModalStep('verify-email');
-      } else {
-        await syncUserProfile({});
-        await refreshProfile();
-        closeAuthModal();
+        return;
       }
-    } catch (err) {
-      setError(formatAuthError(err));
-    } finally {
-      setBusy(false);
-    }
+      await syncUserProfile({});
+      await refreshProfile();
+      closeAuthModal();
+    });
   };
 
-  const handleSignUp = async (e: FormEvent) => {
+  const handleSignUp = (e: FormEvent) => {
     e.preventDefault();
-    if (password !== confirmPassword) {
-      setError('Passwords do not match.');
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
+    return run(async () => {
       const cred = await createUserWithEmailAndPassword(
         auth,
         email.trim(),
         password,
       );
-      const displayName = [firstName.trim(), lastName.trim()]
-        .filter(Boolean)
-        .join(' ');
-      if (displayName) {
-        await updateProfile(cred.user, { displayName });
-      }
       await sendEmailVerification(cred.user);
       setAuthModalStep('verify-email');
-      setNotice(
-        'Verification email sent! Check your inbox (or emulator logs).',
-      );
-    } catch (err) {
-      setError(formatAuthError(err));
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
-  const handleForgotPassword = async (e: FormEvent) => {
+  const handleForgot = (e: FormEvent) => {
     e.preventDefault();
-    setBusy(true);
-    setError(null);
-    setNotice(null);
-    try {
+    return run(async () => {
       await sendPasswordResetEmail(auth, email.trim());
       setNotice(
-        'Password reset link sent. Check your inbox (or emulator logs).',
+        'If an account exists for that email, a reset link is on its way.',
       );
-    } catch (err) {
-      setError(formatAuthError(err));
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
-  const handleCheckVerification = async () => {
-    setBusy(true);
-    setError(null);
-    setNotice(null);
-    try {
+  const handleCheckVerification = () =>
+    run(async () => {
       const refreshed = await refreshAuthUser();
-      if (refreshed?.emailVerified) {
-        const synced = await syncUserProfile({
-          firstName: firstName.trim() || undefined,
-          lastName: lastName.trim() || undefined,
-        });
-        await refreshProfile();
-        setFirstName(synced.firstName);
-        setLastName(synced.lastName);
-        setBio(synced.bio);
-        setAuthModalStep('complete-profile');
-      } else {
+      if (!refreshed?.emailVerified) {
         setNotice(
-          'Your email is not verified yet. Open the verification link and try again.',
+          'Not verified yet. Open the link in your email, then try again.',
         );
+        return;
       }
-    } catch (err) {
-      setError(formatAuthError(err));
-    } finally {
-      setBusy(false);
-    }
-  };
+      const synced = await syncUserProfile({});
+      await refreshProfile();
+      setFirstName(synced.firstName);
+      setLastName(synced.lastName);
+      setBio(synced.bio);
+      setAuthModalStep('complete-profile');
+    });
 
-  const handleResendVerification = async () => {
-    if (!auth.currentUser) return;
-    setBusy(true);
-    setError(null);
-    setNotice(null);
-    try {
+  const handleResend = () =>
+    run(async () => {
+      if (!auth.currentUser) return;
       await sendEmailVerification(auth.currentUser);
-      setNotice('Verification email resent.');
+      setNotice('Verification email sent again.');
+    });
+
+  const handleAvatar = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !firebaseUser) return;
+    const check = validateAvatarFile(file);
+    if (!check.ok) {
+      setError(check.error);
+      return;
+    }
+    setAvatarBusy(true);
+    setError(null);
+    try {
+      const uploaded = await uploadUserAvatar(firebaseUser.uid, file);
+      await updateMyProfile(uploaded);
+      await refreshProfile();
     } catch (err) {
       setError(formatAuthError(err));
     } finally {
-      setBusy(false);
+      setAvatarBusy(false);
     }
   };
 
-  const handleCompleteProfile = async (e: FormEvent) => {
+  const handleCompleteProfile = (e: FormEvent) => {
     e.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      await apiClient.patch<UserProfile>('/users/me', {
+    return run(async () => {
+      await updateMyProfile({
         firstName: firstName.trim() || undefined,
         lastName: lastName.trim(),
         bio: bio.trim(),
       });
       await refreshProfile();
       closeAuthModal();
-    } catch (err) {
-      setError(formatAuthError(err));
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   const canDismiss = authModalStep !== 'verify-email';
+  const profileName =
+    [firstName, lastName].filter(Boolean).join(' ') ||
+    profile?.displayName ||
+    'You';
 
   return (
     <Modal
@@ -234,41 +265,33 @@ export function AuthModal() {
       onClose={canDismiss ? skipAuthModal : undefined}
       titleId="auth-modal-title"
     >
-      {/* Header */}
-      <div className="mb-5 flex items-start justify-between gap-4">
-        <div>
-          <div className="mb-2 flex items-center gap-2">
-            <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-accent-primary/20 text-sm font-bold text-accent-primary">
-              C
-            </span>
-            <span className="text-sm font-semibold tracking-tight text-text-primary">
-              Chirp
-            </span>
+      <div className="mb-6 flex items-start justify-between">
+        <div className="flex items-center gap-3">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-border-subtle bg-bg-elevated text-text-primary">
+            <LogoMark size={22} />
+          </span>
+          <div>
+            <h2
+              id="auth-modal-title"
+              className="text-[17px] leading-tight font-semibold"
+            >
+              {TITLES[authModalStep]}
+            </h2>
+            {authModalPrompt && (
+              <p className="mt-0.5 text-[13px] text-text-muted">
+                {authModalPrompt}
+              </p>
+            )}
           </div>
-          <h2
-            id="auth-modal-title"
-            className="text-xl font-semibold tracking-tight text-text-primary"
-          >
-            {authModalStep === 'sign-in' && 'Welcome back'}
-            {authModalStep === 'sign-up' && 'Create your account'}
-            {authModalStep === 'forgot-password' && 'Reset your password'}
-            {authModalStep === 'verify-email' && 'Verify your email'}
-            {authModalStep === 'complete-profile' && 'Complete your profile'}
-          </h2>
-          {authModalPrompt && (
-            <p className="mt-1 text-sm text-text-secondary">
-              {authModalPrompt}
-            </p>
-          )}
         </div>
         {canDismiss && (
           <button
             type="button"
             onClick={skipAuthModal}
-            aria-label="Close authentication modal"
-            className="rounded-lg p-1.5 text-text-muted transition hover:bg-bg-hover hover:text-text-primary focus-visible:ring-2 focus-visible:ring-accent-primary focus-visible:outline-none"
+            aria-label="Close"
+            className="-mt-1 -mr-1.5 flex h-8 w-8 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-bg-hover hover:text-text-primary"
           >
-            ✕
+            <Icon name="x" size={16} />
           </button>
         )}
       </div>
@@ -284,388 +307,233 @@ export function AuthModal() {
         </Alert>
       )}
 
-      {/* SIGN IN */}
+      {(authModalStep === 'sign-in' || authModalStep === 'sign-up') && (
+        <>
+          <Button
+            fullWidth
+            disabled={busy}
+            onClick={() => void handleGoogle()}
+            icon={<GoogleMark />}
+          >
+            Continue with Google
+          </Button>
+          <Divider>or</Divider>
+        </>
+      )}
+
       {authModalStep === 'sign-in' && (
-        <div className="space-y-4">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void handleGoogleSignIn()}
-            className={secondaryBtnClasses}
-          >
-            <span>Continue with Google</span>
-          </button>
-
-          <div className="relative flex items-center py-1">
-            <div className="flex-grow border-t border-border-subtle" />
-            <span className="mx-3 text-xs text-text-muted">or with email</span>
-            <div className="flex-grow border-t border-border-subtle" />
-          </div>
-
+        <>
           <form onSubmit={e => void handleSignIn(e)} className="space-y-3.5">
-            <div>
-              <label htmlFor="signin-email" className={labelClasses}>
-                Email
-              </label>
-              <input
-                id="signin-email"
-                type="email"
-                required
-                autoComplete="email"
-                value={email}
-                onChange={e => setEmail(e.target.value)}
-                placeholder="you@example.com"
-                className={inputClasses}
-              />
-            </div>
-
-            <div>
-              <div className="mb-1.5 flex items-center justify-between">
-                <label
-                  htmlFor="signin-password"
-                  className="text-xs font-medium text-text-secondary"
-                >
-                  Password
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setAuthModalStep('forgot-password')}
-                  className="text-xs text-accent-primary hover:underline focus-visible:outline-none"
-                >
-                  Forgot password?
-                </button>
-              </div>
-              <input
-                id="signin-password"
-                type="password"
-                required
-                autoComplete="current-password"
-                value={password}
-                onChange={e => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className={inputClasses}
-              />
-            </div>
-
-            <button type="submit" disabled={busy} className={primaryBtnClasses}>
-              {busy ? <Spinner size="sm" label="Signing in" /> : 'Sign in'}
-            </button>
-          </form>
-
-          <p className="text-center text-sm text-text-secondary">
-            New to Chirp?{' '}
-            <button
-              type="button"
-              onClick={() => setAuthModalStep('sign-up')}
-              className="font-medium text-accent-primary hover:underline"
-            >
-              Create an account
-            </button>
-          </p>
-
-          <div className="pt-1 text-center">
-            <button
-              type="button"
-              onClick={skipAuthModal}
-              className="cursor-pointer text-xs text-text-muted underline transition hover:text-text-secondary focus-visible:outline-none"
-            >
-              Skip for now
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* SIGN UP */}
-      {authModalStep === 'sign-up' && (
-        <div className="space-y-4">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void handleGoogleSignIn()}
-            className={secondaryBtnClasses}
-          >
-            <span>Continue with Google</span>
-          </button>
-
-          <div className="relative flex items-center py-1">
-            <div className="flex-grow border-t border-border-subtle" />
-            <span className="mx-3 text-xs text-text-muted">or register</span>
-            <div className="flex-grow border-t border-border-subtle" />
-          </div>
-
-          <form onSubmit={e => void handleSignUp(e)} className="space-y-3.5">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label htmlFor="signup-first" className={labelClasses}>
-                  First name
-                </label>
-                <input
-                  id="signup-first"
-                  type="text"
-                  required
-                  maxLength={60}
-                  value={firstName}
-                  onChange={e => setFirstName(e.target.value)}
-                  placeholder="Bobby"
-                  className={inputClasses}
-                />
-              </div>
-              <div>
-                <label htmlFor="signup-last" className={labelClasses}>
-                  Last name
-                </label>
-                <input
-                  id="signup-last"
-                  type="text"
-                  maxLength={60}
-                  value={lastName}
-                  onChange={e => setLastName(e.target.value)}
-                  placeholder="Crown"
-                  className={inputClasses}
-                />
-              </div>
-            </div>
-
-            <div>
-              <label htmlFor="signup-email" className={labelClasses}>
-                Email
-              </label>
-              <input
-                id="signup-email"
-                type="email"
-                required
-                autoComplete="email"
-                value={email}
-                onChange={e => setEmail(e.target.value)}
-                placeholder="you@example.com"
-                className={inputClasses}
-              />
-            </div>
-
-            <div>
-              <label htmlFor="signup-password" className={labelClasses}>
-                Password
-              </label>
-              <input
-                id="signup-password"
-                type="password"
-                required
-                minLength={6}
-                autoComplete="new-password"
-                value={password}
-                onChange={e => setPassword(e.target.value)}
-                placeholder="At least 6 characters"
-                className={inputClasses}
-              />
-            </div>
-
-            <div>
-              <label htmlFor="signup-confirm" className={labelClasses}>
-                Confirm password
-              </label>
-              <input
-                id="signup-confirm"
-                type="password"
-                required
-                minLength={6}
-                autoComplete="new-password"
-                value={confirmPassword}
-                onChange={e => setConfirmPassword(e.target.value)}
-                placeholder="Repeat password"
-                className={inputClasses}
-              />
-            </div>
-
-            <button type="submit" disabled={busy} className={primaryBtnClasses}>
-              {busy ? (
-                <Spinner size="sm" label="Creating account" />
-              ) : (
-                'Register'
-              )}
-            </button>
-          </form>
-
-          <p className="text-center text-sm text-text-secondary">
-            Already have an account?{' '}
-            <button
-              type="button"
-              onClick={() => setAuthModalStep('sign-in')}
-              className="font-medium text-accent-primary hover:underline"
-            >
-              Sign in
-            </button>
-          </p>
-
-          <div className="pt-1 text-center">
-            <button
-              type="button"
-              onClick={skipAuthModal}
-              className="cursor-pointer text-xs text-text-muted underline transition hover:text-text-secondary focus-visible:outline-none"
-            >
-              Skip for now
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* FORGOT PASSWORD */}
-      {authModalStep === 'forgot-password' && (
-        <form
-          onSubmit={e => void handleForgotPassword(e)}
-          className="space-y-4"
-        >
-          <p className="text-sm text-text-secondary">
-            Enter your email address and we&apos;ll send you a link to reset
-            your password.
-          </p>
-          <div>
-            <label htmlFor="reset-email" className={labelClasses}>
-              Email
-            </label>
-            <input
-              id="reset-email"
+            <TextField
+              label="Email"
               type="email"
               required
               autoComplete="email"
+              placeholder="you@example.com"
               value={email}
               onChange={e => setEmail(e.target.value)}
-              placeholder="you@example.com"
-              className={inputClasses}
             />
-          </div>
-          <button type="submit" disabled={busy} className={primaryBtnClasses}>
-            {busy ? <Spinner size="sm" label="Sending" /> : 'Send reset link'}
-          </button>
-          <div className="text-center">
-            <button
-              type="button"
-              onClick={() => setAuthModalStep('sign-in')}
-              className="text-sm text-accent-primary hover:underline"
-            >
+            <PasswordField
+              label="Password"
+              required
+              autoComplete="current-password"
+              value={password}
+              onChange={e => setPassword(e.target.value)}
+              action={
+                <button
+                  type="button"
+                  onClick={() => setAuthModalStep('forgot-password')}
+                  className="rounded text-xs text-text-muted transition-colors hover:text-text-primary"
+                >
+                  Forgot password?
+                </button>
+              }
+            />
+            <Button type="submit" variant="primary" fullWidth loading={busy}>
+              Sign in
+            </Button>
+          </form>
+          <p className="mt-5 text-center text-[13px] text-text-muted">
+            New to Chirp?{' '}
+            <TextLink onClick={() => setAuthModalStep('sign-up')}>
+              Create an account
+            </TextLink>
+          </p>
+          <SkipLink onClick={skipAuthModal} />
+        </>
+      )}
+
+      {authModalStep === 'sign-up' && (
+        <>
+          <form onSubmit={e => void handleSignUp(e)} className="space-y-3.5">
+            <TextField
+              label="Email"
+              type="email"
+              required
+              autoComplete="email"
+              placeholder="you@example.com"
+              value={email}
+              onChange={e => setEmail(e.target.value)}
+            />
+            <PasswordField
+              label="Password"
+              required
+              minLength={6}
+              autoComplete="new-password"
+              hint="At least 6 characters."
+              value={password}
+              onChange={e => setPassword(e.target.value)}
+            />
+            <Button type="submit" variant="primary" fullWidth loading={busy}>
+              Create account
+            </Button>
+          </form>
+          <p className="mt-5 text-center text-[13px] text-text-muted">
+            Already have an account?{' '}
+            <TextLink onClick={() => setAuthModalStep('sign-in')}>
+              Sign in
+            </TextLink>
+          </p>
+          <SkipLink onClick={skipAuthModal} />
+        </>
+      )}
+
+      {authModalStep === 'forgot-password' && (
+        <form onSubmit={e => void handleForgot(e)} className="space-y-4">
+          <p className="text-[13px] leading-relaxed text-text-secondary">
+            Enter the email you signed up with and we will send you a link to
+            choose a new password.
+          </p>
+          <TextField
+            label="Email"
+            type="email"
+            required
+            autoComplete="email"
+            placeholder="you@example.com"
+            value={email}
+            onChange={e => setEmail(e.target.value)}
+          />
+          <Button type="submit" variant="primary" fullWidth loading={busy}>
+            Send reset link
+          </Button>
+          <p className="text-center text-[13px]">
+            <TextLink onClick={() => setAuthModalStep('sign-in')}>
               Back to sign in
-            </button>
-          </div>
+            </TextLink>
+          </p>
         </form>
       )}
 
-      {/* VERIFY EMAIL */}
       {authModalStep === 'verify-email' && (
-        <div className="space-y-4">
-          <p className="text-sm leading-relaxed text-text-secondary">
-            We sent a verification link to{' '}
-            <span className="font-medium text-text-primary">
-              {firebaseUser?.email ?? email}
-            </span>
-            . Open that link, then click below to continue.
-          </p>
-
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void handleCheckVerification()}
-            className={primaryBtnClasses}
-          >
-            {busy ? (
-              <Spinner size="sm" label="Checking verification" />
-            ) : (
-              "I've verified my email"
-            )}
-          </button>
-
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void handleResendVerification()}
-            className={secondaryBtnClasses}
-          >
-            Resend verification email
-          </button>
-
-          <div className="pt-1 text-center">
+        <div>
+          <div className="mb-5 flex items-start gap-3 rounded-lg border border-border-subtle bg-bg-elevated p-3.5">
+            <Icon
+              name="mail"
+              size={18}
+              className="mt-0.5 text-text-secondary"
+            />
+            <p className="text-[13px] leading-relaxed text-text-secondary">
+              We sent a verification link to{' '}
+              <span className="font-medium text-text-primary">
+                {firebaseUser?.email ?? email}
+              </span>
+              . Open it, then come back here.
+            </p>
+          </div>
+          <div className="space-y-2">
+            <Button
+              variant="primary"
+              fullWidth
+              loading={busy}
+              onClick={() => void handleCheckVerification()}
+            >
+              I&apos;ve verified my email
+            </Button>
+            <Button
+              variant="ghost"
+              fullWidth
+              disabled={busy}
+              onClick={() => void handleResend()}
+            >
+              Resend email
+            </Button>
+          </div>
+          <div className="mt-5 text-center">
             <button
               type="button"
               onClick={() => void signOut()}
-              className="cursor-pointer text-xs text-text-muted underline transition hover:text-text-secondary"
+              className="rounded text-[13px] text-text-muted underline underline-offset-4 transition-colors hover:text-text-secondary"
             >
-              Sign out and browse as guest
+              Use a different account
             </button>
           </div>
         </div>
       )}
 
-      {/* COMPLETE PROFILE */}
       {authModalStep === 'complete-profile' && (
         <form
           onSubmit={e => void handleCompleteProfile(e)}
           className="space-y-4"
         >
-          <p className="text-sm text-text-secondary">
-            Add a few details so people recognize you on Chirp. You can always
-            upload a photo or update this later in Settings.
-          </p>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="flex items-center gap-4">
+            <Avatar
+              src={profile?.photoURL ?? firebaseUser?.photoURL}
+              name={profileName}
+              size="lg"
+            />
             <div>
-              <label htmlFor="onboard-first" className={labelClasses}>
-                First name
-              </label>
               <input
-                id="onboard-first"
-                type="text"
-                required
-                maxLength={60}
-                value={firstName}
-                onChange={e => setFirstName(e.target.value)}
-                className={inputClasses}
+                ref={fileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif"
+                className="sr-only"
+                tabIndex={-1}
+                aria-label="Upload profile photo"
+                onChange={e => void handleAvatar(e)}
               />
-            </div>
-            <div>
-              <label htmlFor="onboard-last" className={labelClasses}>
-                Last name
-              </label>
-              <input
-                id="onboard-last"
-                type="text"
-                maxLength={60}
-                value={lastName}
-                onChange={e => setLastName(e.target.value)}
-                className={inputClasses}
-              />
+              <Button
+                size="sm"
+                loading={avatarBusy}
+                icon={<Icon name="image" size={14} />}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                Add photo
+              </Button>
+              <p className="mt-1.5 text-xs text-text-muted">
+                JPEG, PNG, WebP or GIF, up to 5 MB.
+              </p>
             </div>
           </div>
 
-          <div>
-            <label htmlFor="onboard-bio" className={labelClasses}>
-              Bio
-            </label>
-            <textarea
-              id="onboard-bio"
-              rows={3}
-              maxLength={280}
-              value={bio}
-              onChange={e => setBio(e.target.value)}
-              placeholder="Tell people a bit about yourself..."
-              className={inputClasses}
+          <div className="grid grid-cols-2 gap-3">
+            <TextField
+              label="First name"
+              required
+              maxLength={60}
+              autoComplete="given-name"
+              value={firstName}
+              onChange={e => setFirstName(e.target.value)}
+            />
+            <TextField
+              label="Last name"
+              maxLength={60}
+              autoComplete="family-name"
+              value={lastName}
+              onChange={e => setLastName(e.target.value)}
             />
           </div>
-
-          <button type="submit" disabled={busy} className={primaryBtnClasses}>
-            {busy ? (
-              <Spinner size="sm" label="Saving profile" />
-            ) : (
-              'Save & continue'
-            )}
-          </button>
-
-          <div className="pt-1 text-center">
-            <button
-              type="button"
-              onClick={skipAuthModal}
-              className="cursor-pointer text-xs text-text-muted underline transition hover:text-text-secondary focus-visible:outline-none"
-            >
-              Skip for now
-            </button>
-          </div>
+          <TextAreaField
+            label="Bio"
+            rows={3}
+            maxLength={280}
+            placeholder="A line or two about you"
+            value={bio}
+            onChange={e => setBio(e.target.value)}
+          />
+          <Button type="submit" variant="primary" fullWidth loading={busy}>
+            Save and continue
+          </Button>
+          <SkipLink onClick={skipAuthModal} />
         </form>
       )}
     </Modal>

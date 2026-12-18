@@ -3,25 +3,94 @@ import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { AuthModal } from '../../features/auth/components/AuthModal';
 import { useAuth } from '../../features/auth/hooks';
 import { Avatar } from '../ui/Avatar';
+import { Button } from '../ui/Button';
+import { Icon, type IconName } from '../ui/Icon';
+import { Wordmark } from '../ui/Logo';
 import { Sidebar } from './Sidebar';
 
 interface AppLayoutProps {
   children: ReactNode;
 }
 
+function AuthActions({ compact = false }: { compact?: boolean }) {
+  const { firebaseUser, isVerified, openAuthModal } = useAuth();
+
+  if (firebaseUser && !isVerified) {
+    return (
+      <Button
+        size="sm"
+        variant="secondary"
+        onClick={() => openAuthModal('verify-email')}
+      >
+        Verify email
+      </Button>
+    );
+  }
+
+  return (
+    <div className="flex items-center gap-1.5">
+      <Button
+        size="sm"
+        variant="ghost"
+        onClick={() => openAuthModal('sign-in')}
+      >
+        Log in
+      </Button>
+      <Button
+        size="sm"
+        variant="inverse"
+        onClick={() => openAuthModal('sign-up')}
+        className={compact ? '' : 'px-3.5'}
+      >
+        Register
+      </Button>
+    </div>
+  );
+}
+
+function MobileTab({
+  to,
+  icon,
+  label,
+}: {
+  to: string;
+  icon: IconName;
+  label: string;
+}) {
+  return (
+    <NavLink
+      to={to}
+      end
+      className={({ isActive }) =>
+        `flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
+          isActive ? 'text-text-primary' : 'text-text-muted'
+        }`
+      }
+    >
+      {({ isActive }) => (
+        <>
+          <Icon
+            name={icon}
+            size={19}
+            className={isActive ? 'text-accent-primary' : ''}
+          />
+          {label}
+        </>
+      )}
+    </NavLink>
+  );
+}
+
 export function AppLayout({ children }: AppLayoutProps) {
-  const {
-    firebaseUser,
-    profile,
-    isVerified,
-    openAuthModal,
-    requireVerifiedAuth,
-  } = useAuth();
+  const { firebaseUser, profile, isVerified, requireVerifiedAuth } = useAuth();
   const navigate = useNavigate();
+  const signedIn = Boolean(firebaseUser && isVerified);
+  const displayName =
+    profile?.displayName || firebaseUser?.displayName || 'Account';
 
   const handleNewPostClick = () => {
     if (!requireVerifiedAuth('Sign in to create a post')) return;
-    void navigate('/?compose=1');
+    void navigate('/');
   };
 
   return (
@@ -29,131 +98,70 @@ export function AppLayout({ children }: AppLayoutProps) {
       <Sidebar onNewPostClick={handleNewPostClick} />
 
       {/* Mobile top bar */}
-      <header className="sticky top-0 z-20 flex items-center justify-between border-b border-border-subtle bg-bg-sidebar/95 px-4 py-3 backdrop-blur md:hidden">
-        <Link to="/" className="flex items-center gap-2">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent-primary text-sm font-bold text-white">
-            C
-          </span>
-          <span className="text-base font-semibold tracking-tight">Chirp</span>
+      <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-border-subtle bg-bg-canvas/85 px-4 backdrop-blur-md md:hidden">
+        <Link to="/" aria-label="Chirp home">
+          <Wordmark />
         </Link>
-
-        {firebaseUser && isVerified ? (
-          <div className="flex items-center gap-2">
-            <Link
-              to={`/users/${firebaseUser.uid}`}
-              aria-label="My profile"
-              className="rounded-full"
-            >
-              <Avatar
-                src={profile?.photoURL ?? firebaseUser.photoURL}
-                name={
-                  profile?.displayName || firebaseUser.displayName || 'User'
-                }
-                size="sm"
-              />
-            </Link>
-            <Link
-              to="/settings"
-              aria-label="Settings"
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-border-subtle bg-bg-elevated text-text-secondary"
-            >
-              ⚙
-            </Link>
-          </div>
+        {signedIn && firebaseUser ? (
+          <Link
+            to={`/users/${firebaseUser.uid}`}
+            aria-label="My profile"
+            className="rounded-full"
+          >
+            <Avatar
+              src={profile?.photoURL ?? firebaseUser.photoURL}
+              name={displayName}
+              size="sm"
+            />
+          </Link>
         ) : (
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => openAuthModal('sign-in')}
-              className="min-h-10 rounded-xl px-3 text-sm font-medium text-text-secondary hover:text-text-primary"
-            >
-              Log in
-            </button>
-            <button
-              type="button"
-              onClick={() => openAuthModal('sign-up')}
-              className="min-h-10 rounded-full bg-accent-primary px-4 text-sm font-medium text-white hover:bg-accent-primary-hover"
-            >
-              Register
-            </button>
-          </div>
+          <AuthActions compact />
         )}
       </header>
 
-      {/* Main area shifted right on desktop */}
-      <div className="pb-20 md:pb-12 md:pl-60">
-        {/* Desktop top-right guest auth bar */}
-        {(!firebaseUser || !isVerified) && (
-          <div className="hidden justify-end gap-3 px-6 pt-4 md:flex">
-            {firebaseUser && !isVerified ? (
-              <button
-                type="button"
-                onClick={() => openAuthModal('verify-email')}
-                className="min-h-10 rounded-full border border-accent-primary/40 bg-accent-primary-soft px-4 text-sm font-medium text-accent-primary transition hover:bg-accent-primary/20"
-              >
-                Verify email
-              </button>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={() => openAuthModal('sign-in')}
-                  className="min-h-10 rounded-xl px-3.5 text-sm font-medium text-text-secondary transition hover:bg-bg-hover hover:text-text-primary focus-visible:ring-2 focus-visible:ring-accent-primary focus-visible:outline-none"
-                >
-                  Log in
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openAuthModal('sign-up')}
-                  className="min-h-10 rounded-full bg-accent-primary px-4 text-sm font-medium text-white transition hover:bg-accent-primary-hover focus-visible:ring-2 focus-visible:ring-accent-primary focus-visible:outline-none"
-                >
-                  Register
-                </button>
-              </>
-            )}
-          </div>
-        )}
+      <div className="pb-24 md:pb-12 md:pl-[232px]">
+        {/* Desktop top bar: fixed height so the page never jumps on sign-in */}
+        <div className="hidden h-14 items-center justify-end px-8 md:flex">
+          {!signedIn && <AuthActions />}
+        </div>
 
-        <main className="mx-auto w-full max-w-2xl px-4 py-6 sm:px-6">
+        <main className="mx-auto w-full max-w-[640px] px-4 pt-5 sm:px-6 md:pt-2">
           {children}
         </main>
       </div>
 
-      {/* Mobile bottom nav */}
+      {/* Mobile bottom navigation */}
       <nav
-        aria-label="Mobile navigation"
-        className="fixed inset-x-0 bottom-0 z-20 flex items-center justify-around border-t border-border-subtle bg-bg-sidebar/95 px-2 py-2 backdrop-blur md:hidden"
+        aria-label="Mobile"
+        className="fixed inset-x-0 bottom-0 z-20 flex items-center border-t border-border-subtle bg-bg-canvas/90 px-2 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
       >
-        <NavLink
-          to="/"
-          end
-          className={({ isActive }) =>
-            `flex min-h-11 items-center rounded-xl px-4 text-sm font-medium ${
-              isActive ? 'text-accent-primary' : 'text-text-secondary'
-            }`
-          }
-        >
-          Feed
-        </NavLink>
-        <button
-          type="button"
-          onClick={handleNewPostClick}
-          className="flex min-h-11 items-center rounded-full bg-accent-primary px-5 text-sm font-medium text-white"
-        >
-          + Post
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            if (!requireVerifiedAuth('Sign in to view your profile')) return;
-            if (firebaseUser) {
-              void navigate(`/users/${firebaseUser.uid}`);
-            }
-          }}
-          className="flex min-h-11 items-center rounded-xl px-4 text-sm font-medium text-text-secondary"
-        >
-          Profile
-        </button>
+        <MobileTab to="/" icon="home" label="Feed" />
+        <div className="flex flex-1 justify-center">
+          <button
+            type="button"
+            onClick={handleNewPostClick}
+            aria-label="New post"
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-accent-primary text-white transition-colors hover:bg-accent-primary-hover"
+          >
+            <Icon name="plus" size={20} />
+          </button>
+        </div>
+        {signedIn && firebaseUser ? (
+          <MobileTab
+            to={`/users/${firebaseUser.uid}`}
+            icon="user"
+            label="Profile"
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={() => requireVerifiedAuth('Sign in to view your profile')}
+            className="flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-text-muted"
+          >
+            <Icon name="user" size={19} />
+            Profile
+          </button>
+        )}
       </nav>
 
       <AuthModal />
