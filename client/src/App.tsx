@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
-import { apiFetch } from './lib/api';
+import { apiClient } from './lib/api';
 
 interface HealthResponse {
   status: string;
@@ -12,16 +12,20 @@ interface ReadyResponse {
 }
 
 function StatusPage() {
-  const baseUrl = import.meta.env.VITE_API_BASE_URL || '/api';
-
   const health = useQuery({
     queryKey: ['health'],
-    queryFn: () => apiFetch<HealthResponse>('/health', { baseUrl }),
+    queryFn: async () => {
+      const { data } = await apiClient.get<HealthResponse>('/health');
+      return data;
+    },
   });
 
   const ready = useQuery({
     queryKey: ['ready'],
-    queryFn: () => apiFetch<ReadyResponse>('/ready', { baseUrl }),
+    queryFn: async () => {
+      const { data } = await apiClient.get<ReadyResponse>('/ready');
+      return data;
+    },
   });
 
   return (

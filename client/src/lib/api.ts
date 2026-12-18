@@ -1,3 +1,10 @@
+import axios, {
+  type AxiosError,
+  type AxiosInstance,
+  AxiosHeaders,
+} from 'axios';
+import { auth } from './firebase';
+
 export interface ApiErrorEnvelope {
   statusCode: number;
   error: string;
@@ -23,56 +30,81 @@ export class ApiError extends Error {
   }
 }
 
-export interface ApiFetchOptions extends Omit<RequestInit, 'headers'> {
-  token?: string | null;
-  headers?: Record<string, string>;
-  baseUrl?: string;
-}
-
-export async function apiFetch<T>(
-  path: string,
-  options: ApiFetchOptions = {},
-): Promise<T> {
-  const { token, headers = {}, baseUrl = '/api', ...rest } = options;
-  const url = `${baseUrl.replace(/\/$/, '')}${path.startsWith('/') ? path : `/${path}`}`;
-
-  const mergedHeaders: Record<string, string> = {
-    Accept: 'application/json',
-    ...headers,
-  };
-
-  if (rest.body && !mergedHeaders['Content-Type']) {
-    mergedHeaders['Content-Type'] = 'application/json';
+export function normalizeAxiosError(error: unknown): ApiError {
+  if (error instanceof ApiError) {
+    return error;
   }
 
-  if (token) {
-    mergedHeaders.Authorization = `Bearer ${token}`;
-  }
+  if (axios.isAxiosError(error)) {
+    const axiosErr = error as AxiosError<unknown>;
+    const response = axiosErr.response;
+    const data = response?.data;
 
-  const response = await fetch(url, {
-    ...rest,
-    headers: mergedHeaders,
-  });
-
-  if (response.status === 204) {
-    return undefined as T;
-  }
-
-  const contentType = response.headers.get('content-type') ?? '';
-  const data: unknown = contentType.includes('application/json')
-    ? await response.json()
-    : await response.text();
-
-  if (!response.ok) {
-    if (typeof data === 'object' && data !== null && 'statusCode' in data) {
-      throw new ApiError(data as ApiErrorEnvelope);
+    if (
+      typeof data === 'object' &&
+      data !== null &&
+      'statusCode' in data &&
+      'message' in data
+    ) {
+      return new ApiError(data as ApiErrorEnvelope);
     }
-    throw new ApiError({
-      statusCode: response.status,
-      error: response.statusText || 'Error',
-      message: typeof data === 'string' && data ? data : 'Request failed',
+
+    return new ApiError({
+      statusCode: response?.status ?? 0,
+      error: response?.statusText || 'Network Error',
+      message:
+        typeof data === 'string' && data
+          ? data
+          : axiosErr.message || 'Request failed',
     });
   }
 
-  return data as T;
+  return new ApiError({
+    statusCode: 0,
+    error: 'Error',
+    message: error instanceof Error ? error.message : 'Request failed',
+  });
 }
+
+export interface CreateApiClientOptions {
+  baseURL?: string;
+  getToken?: () => Promise<string | null>;
+}
+
+export function createApiClient(
+  options: CreateApiClientOptions = {},
+): AxiosInstance {
+  const {
+    baseURL = import.meta.env.VITE_API_BASE_URL || '/api',
+    getToken = async () =>
+      auth.currentUser ? auth.currentUser.getIdToken() : null,
+  } = options;
+
+  const client = axios.create({
+    baseURL,
+    headers: {
+      Accept: 'application/json',
+    },
+  });
+
+  client.interceptors.request.use(async config => {
+    const headers = AxiosHeaders.from(config.headers);
+    if (!headers.has('Authorization')) {
+      const token = await getToken();
+      if (token) {
+        headers.set('Authorization', `Bearer ${token}`);
+      }
+    }
+    config.headers = headers;
+    return config;
+  });
+
+  client.interceptors.response.use(
+    response => response,
+    (error: unknown) => Promise.reject(normalizeAxiosError(error)),
+  );
+
+  return client;
+}
+
+export const apiClient = createApiClient();
