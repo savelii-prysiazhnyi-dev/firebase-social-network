@@ -1,0 +1,28 @@
+# Local agent & working engineering docs
+.agents/
+docs/dev/
+
+# Dependencies & builds
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*service-account*.json
+
+# Firebase CLI & Emulators
+.firebase/
+firebase-debug.log*
+firestore-debug.log*
+ui-debug.log*
+pubsub-debug.log*
+database-debug.log*
+emulator-data/
+
+# OS & editors
+.DS_Store
+Thumbs.db
