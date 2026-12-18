@@ -1,6 +1,7 @@
 # Local agent & working engineering docs
 .agents/
 docs/dev/
+docs/handoff/
 
 # Dependencies & builds
 node_modules/
