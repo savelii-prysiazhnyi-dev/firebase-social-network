@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { FirebaseAuthGuard } from './common/guards/firebase-auth.guard.js';
 import { configLoaders } from './config/index.js';
 import { validateEnv } from './config/env.validation.js';
 import { FirebaseAdminModule } from './firebase/firebase-admin.module.js';
@@ -28,6 +29,11 @@ import { HealthModule } from './health/health.module.js';
     {
       provide: APP_GUARD,
       useExisting: ThrottlerGuard,
+    },
+    FirebaseAuthGuard,
+    {
+      provide: APP_GUARD,
+      useExisting: FirebaseAuthGuard,
     },
   ],
 })
