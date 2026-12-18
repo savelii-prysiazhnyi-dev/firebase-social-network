@@ -6,17 +6,27 @@ interface AvatarProps {
 }
 
 const SIZE_CLASSES: Record<NonNullable<AvatarProps['size']>, string> = {
-  sm: 'h-8 w-8 text-xs',
-  md: 'h-10 w-10 text-sm',
-  lg: 'h-16 w-16 text-lg',
+  sm: 'h-7 w-7 text-[11px]',
+  md: 'h-9 w-9 text-xs',
+  lg: 'h-14 w-14 text-base',
   xl: 'h-24 w-24 text-2xl',
 };
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return '?';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0] ?? ''}${parts[parts.length - 1][0] ?? ''}`.toUpperCase();
+  const first = parts[0]?.[0] ?? '';
+  const last = parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? '') : '';
+  return `${first}${last}`.toUpperCase() || '?';
+}
+
+/** Stable hue per name so initials avatars are distinct but quiet. */
+function hueFor(name: string): number {
+  let hash = 0;
+  for (let i = 0; i < name.length; i += 1) {
+    hash = (hash * 31 + name.charCodeAt(i)) % 360;
+  }
+  return hash;
 }
 
 export function Avatar({
@@ -32,15 +42,20 @@ export function Avatar({
       <img
         src={src}
         alt={`${name}'s avatar`}
-        className={`${sizeClass} shrink-0 rounded-full border border-border-subtle object-cover ${className}`}
+        className={`${sizeClass} shrink-0 rounded-full object-cover ring-1 ring-white/10 ${className}`}
       />
     );
   }
 
+  const hue = hueFor(name);
   return (
     <div
       aria-hidden="true"
-      className={`${sizeClass} flex shrink-0 items-center justify-center rounded-full border border-border-subtle bg-bg-elevated font-semibold text-text-secondary ${className}`}
+      style={{
+        backgroundColor: `hsl(${hue} 28% 20%)`,
+        color: `hsl(${hue} 55% 80%)`,
+      }}
+      className={`${sizeClass} flex shrink-0 items-center justify-center rounded-full font-semibold ring-1 ring-white/10 ${className}`}
     >
       {getInitials(name)}
     </div>

@@ -2,39 +2,66 @@
 
 @theme {
   --font-sans:
-    'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
-    'Segoe UI', Roboto, sans-serif;
+    'Inter Variable', 'Inter', ui-sans-serif, system-ui, -apple-system,
+    BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 
-  /* Surface & border hierarchy (Alloy obsidian palette) */
-  --color-bg-canvas: #050505;
-  --color-bg-sidebar: #0b0b0d;
-  --color-bg-surface: #121215;
-  --color-bg-elevated: #1a1a1f;
-  --color-bg-hover: #23232a;
+  /* Surface hierarchy: each step is a small, deliberate luminance lift */
+  --color-bg-canvas: #09090b;
+  --color-bg-sidebar: #0c0c0f;
+  --color-bg-surface: #111114;
+  --color-bg-elevated: #18181c;
+  --color-bg-hover: #1f1f24;
 
-  --color-border-subtle: rgba(255, 255, 255, 0.08);
-  --color-border-strong: rgba(255, 255, 255, 0.16);
-  --color-backdrop: rgba(0, 0, 0, 0.72);
+  --color-border-subtle: rgba(255, 255, 255, 0.07);
+  --color-border-strong: rgba(255, 255, 255, 0.13);
+  --color-backdrop: rgba(4, 4, 6, 0.74);
 
-  /* Text hierarchy */
-  --color-text-primary: #f4f4f6;
+  /* Text hierarchy (muted stays >= 4.5:1 on surface for small text) */
+  --color-text-primary: #ededf0;
   --color-text-secondary: #a1a1aa;
-  --color-text-muted: #6b6b76;
+  --color-text-muted: #7c7c87;
 
-  /* Brand & semantic accents */
+  /* One accent, used sparingly */
   --color-accent-primary: #4f86f7;
   --color-accent-primary-hover: #3b73e8;
   --color-accent-primary-soft: rgba(79, 134, 247, 0.14);
 
   --color-danger: #ef4444;
-  --color-danger-soft: rgba(239, 68, 68, 0.14);
+  --color-danger-soft: rgba(239, 68, 68, 0.12);
 
   --color-success: #22c55e;
-  --color-success-soft: rgba(34, 197, 94, 0.14);
+  --color-success-soft: rgba(34, 197, 94, 0.12);
 
-  /* Reaction dislike token (swappable via data-accent-preset) */
+  /* Swappable dislike accent (see :root[data-accent-preset]) */
   --color-reaction-dislike: #ef4444;
   --color-reaction-dislike-soft: rgba(239, 68, 68, 0.14);
+
+  --shadow-modal:
+    0 0 0 1px rgba(255, 255, 255, 0.06), 0 24px 64px -16px rgba(0, 0, 0, 0.75),
+    0 8px 24px -8px rgba(0, 0, 0, 0.5);
+
+  --animate-modal-in: modal-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-fade-in: fade-in 160ms ease-out;
+
+  @keyframes modal-in {
+    from {
+      opacity: 0;
+      transform: translateY(6px) scale(0.985);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
 }
 
 :root[data-accent-preset='monochrome'] {
@@ -42,10 +69,62 @@
   --color-reaction-dislike-soft: rgba(255, 255, 255, 0.1);
 }
 
-.alloy-spotlight {
-  background-image: radial-gradient(
-    ellipse at top,
-    rgba(255, 255, 255, 0.09),
-    transparent 65%
-  );
+@layer base {
+  html {
+    color-scheme: dark;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+    letter-spacing: -0.006em;
+    font-feature-settings:
+      'cv11' 1,
+      'ss03' 1;
+    -webkit-font-smoothing: antialiased;
+    background: var(--color-bg-canvas);
+    color: var(--color-text-primary);
+  }
+
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.018em;
+  }
+
+  ::selection {
+    background: rgba(79, 134, 247, 0.35);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent-primary);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* Card surface: hairline border plus a faint top highlight for depth */
+  .surface {
+    background: var(--color-bg-surface);
+    border: 1px solid var(--color-border-subtle);
+    border-radius: 0.75rem;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+  }
+
+  /* Soft top glow used behind profile headers */
+  .spotlight {
+    background-image:
+      radial-gradient(
+        ellipse 70% 100% at 50% 0%,
+        rgba(255, 255, 255, 0.07),
+        transparent 70%
+      ),
+      radial-gradient(
+        ellipse 40% 60% at 50% 0%,
+        rgba(79, 134, 247, 0.1),
+        transparent 80%
+      );
+  }
 }
