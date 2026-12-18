@@ -1,0 +1,181 @@
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type {
+  PublicUserProfileResponse,
+  UserProfileResponse,
+} from '../src/users/dto/user.schemas.js';
+import { createTestApp, type TestAppContext } from './helpers/test-app.js';
+
+async function signInWithEmulator(
+  email: string,
+  password: string,
+): Promise<string> {
+  const host = process.env.FIREBASE_AUTH_EMULATOR_HOST;
+  if (!host) {
+    throw new Error('FIREBASE_AUTH_EMULATOR_HOST is not set');
+  }
+  const res = await fetch(
+    `http://${host}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-api-key`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password, returnSecureToken: true }),
+    },
+  );
+  if (!res.ok) {
+    throw new Error(
+      `Emulator sign-in failed: ${res.status} ${await res.text()}`,
+    );
+  }
+  const data = (await res.json()) as { idToken: string };
+  return data.idToken;
+}
+
+describe('Users endpoints (e2e)', () => {
+  let ctx: TestAppContext;
+  let verifiedUid: string;
+  let verifiedToken: string;
+  let unverifiedUid: string;
+  let unverifiedToken: string;
+
+  beforeAll(async () => {
+    ctx = await createTestApp();
+
+    const suffix = Date.now().toString(36);
+    const verifiedEmail = `verified-${suffix}@example.com`;
+    const unverifiedEmail = `unverified-${suffix}@example.com`;
+    const password = 'Password123!';
+
+    const verifiedUser = await ctx.firebase.auth.createUser({
+      email: verifiedEmail,
+      password,
+      emailVerified: true,
+      displayName: 'Bobby Crown',
+    });
+    verifiedUid = verifiedUser.uid;
+    verifiedToken = await signInWithEmulator(verifiedEmail, password);
+
+    const unverifiedUser = await ctx.firebase.auth.createUser({
+      email: unverifiedEmail,
+      password,
+      emailVerified: false,
+      displayName: 'Unverified User',
+    });
+    unverifiedUid = unverifiedUser.uid;
+    unverifiedToken = await signInWithEmulator(unverifiedEmail, password);
+  });
+
+  afterAll(async () => {
+    if (!ctx) {
+      return;
+    }
+    // Clean up any remaining test users
+    for (const uid of [verifiedUid, unverifiedUid]) {
+      try {
+        await ctx.firebase.auth.deleteUser(uid);
+      } catch {
+        // Already deleted in tests
+      }
+    }
+    await ctx.app.close();
+  });
+
+  it('rejects unauthenticated access to GET /api/users/me with 401', async () => {
+    await request(ctx.app.getHttpServer()).get('/api/users/me').expect(401);
+  });
+
+  it('rejects unverified users on POST /api/users/sync with 403', async () => {
+    await request(ctx.app.getHttpServer())
+      .post('/api/users/sync')
+      .set('Authorization', `Bearer ${unverifiedToken}`)
+      .send({})
+      .expect(403);
+  });
+
+  it('syncs, reads, updates profile, and exposes public profile without email', async () => {
+    const server = ctx.app.getHttpServer();
+
+    const syncRes = await request(server)
+      .post('/api/users/sync')
+      .set('Authorization', `Bearer ${verifiedToken}`)
+      .send({ firstName: 'Bobby', lastName: 'Crown' })
+      .expect(200);
+
+    const synced = syncRes.body as UserProfileResponse;
+    expect(synced.uid).toBe(verifiedUid);
+    expect(synced.displayName).toBe('Bobby Crown');
+    expect(synced.email).toContain('@example.com');
+
+    const patchRes = await request(server)
+      .patch('/api/users/me')
+      .set('Authorization', `Bearer ${verifiedToken}`)
+      .send({
+        firstName: 'Robert',
+        bio: 'Building Chirp on Firebase',
+        photoURL:
+          'http://127.0.0.1:9199/v0/b/demo-twitter-app.appspot.com/o/avatar.png',
+        photoStoragePath: `avatars/${verifiedUid}/avatar.png`,
+      })
+      .expect(200);
+
+    const patched = patchRes.body as UserProfileResponse;
+    expect(patched.firstName).toBe('Robert');
+    expect(patched.displayName).toBe('Robert Crown');
+    expect(patched.bio).toBe('Building Chirp on Firebase');
+
+    // Reject cross-user avatar path
+    await request(server)
+      .patch('/api/users/me')
+      .set('Authorization', `Bearer ${verifiedToken}`)
+      .send({
+        photoStoragePath: 'avatars/someone-else/avatar.png',
+      })
+      .expect(400);
+
+    // Public profile works without auth and omits email
+    const pubRes = await request(server)
+      .get(`/api/users/${verifiedUid}`)
+      .expect(200);
+
+    const pub = pubRes.body as PublicUserProfileResponse & { email?: string };
+    expect(pub.uid).toBe(verifiedUid);
+    expect(pub.displayName).toBe('Robert Crown');
+    expect(pub.email).toBeUndefined();
+  });
+
+  it('allows DELETE /api/users/me and cascades Firestore and Auth deletion', async () => {
+    const server = ctx.app.getHttpServer();
+
+    // Seed a post owned by verifiedUid to verify cascade deletion
+    const postRef = ctx.firebase.firestore.collection('posts').doc();
+    await postRef.set({
+      authorId: verifiedUid,
+      title: 'To be deleted',
+      text: 'Cascade test',
+    });
+
+    await request(server)
+      .delete('/api/users/me')
+      .set('Authorization', `Bearer ${verifiedToken}`)
+      .expect(204);
+
+    // Profile doc and owned post are gone
+    const userSnap = await ctx.firebase.firestore
+      .collection('users')
+      .doc(verifiedUid)
+      .get();
+    expect(userSnap.exists).toBe(false);
+
+    const postSnap = await postRef.get();
+    expect(postSnap.exists).toBe(false);
+
+    // Public profile now returns 404
+    await request(server).get(`/api/users/${verifiedUid}`).expect(404);
+
+    // Unverified user can also delete their own account (@AllowUnverified)
+    await request(server)
+      .delete('/api/users/me')
+      .set('Authorization', `Bearer ${unverifiedToken}`)
+      .expect(204);
+  });
+});
