@@ -1,0 +1,78 @@
+import {
+  type ArgumentsHost,
+  Catch,
+  type ExceptionFilter,
+  HttpException,
+  HttpStatus,
+  Logger,
+} from '@nestjs/common';
+import type { Response } from 'express';
+import type { RequestWithId } from '../middleware/request-id.middleware.js';
+import { mapFirebaseError } from './firestore-exception.filter.js';
+
+@Catch()
+export class AllExceptionsFilter implements ExceptionFilter {
+  private readonly logger = new Logger(AllExceptionsFilter.name);
+
+  catch(exception: unknown, host: ArgumentsHost): void {
+    const ctx = host.switchToHttp();
+    const request = ctx.getRequest<RequestWithId>();
+    const response = ctx.getResponse<Response>();
+
+    const requestId =
+      request.id ?? response.getHeader('X-Request-Id')?.toString() ?? null;
+
+    let statusCode = HttpStatus.INTERNAL_SERVER_ERROR;
+    let error = 'Internal Server Error';
+    let message: string | string[] = 'Internal server error';
+
+    if (exception instanceof HttpException) {
+      statusCode = exception.getStatus();
+      const body = exception.getResponse();
+
+      if (typeof body === 'string') {
+        message = body;
+        error = HttpStatus[statusCode] ?? 'Error';
+      } else if (typeof body === 'object' && body !== null) {
+        const record = body as Record<string, unknown>;
+        error =
+          typeof record.error === 'string'
+            ? record.error
+            : (HttpStatus[statusCode] ?? 'Error');
+        if (
+          typeof record.message === 'string' ||
+          Array.isArray(record.message)
+        ) {
+          message = record.message as string | string[];
+        }
+      }
+    } else {
+      const firebaseMapped = mapFirebaseError(exception);
+      if (firebaseMapped) {
+        statusCode = firebaseMapped.status;
+        error = firebaseMapped.error;
+        message = firebaseMapped.message;
+      } else {
+        this.logger.error(
+          JSON.stringify({
+            msg: 'Unhandled exception',
+            requestId,
+            error:
+              exception instanceof Error
+                ? exception.message
+                : String(exception),
+          }),
+          exception instanceof Error ? exception.stack : undefined,
+        );
+      }
+    }
+
+    response.status(statusCode).json({
+      statusCode,
+      error,
+      message,
+      requestId,
+      timestamp: new Date().toISOString(),
+    });
+  }
+}

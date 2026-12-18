@@ -1,0 +1,36 @@
+import { resetValidatedEnvCache, validateEnv } from './env.validation.js';
+
+describe('validateEnv', () => {
+  beforeEach(() => {
+    resetValidatedEnvCache();
+  });
+
+  it('applies development defaults when minimal env is given', () => {
+    const env = validateEnv({});
+    expect(env.NODE_ENV).toBe('development');
+    expect(env.PORT).toBe(3000);
+    expect(env.FIREBASE_PROJECT_ID).toBe('demo-twitter-app');
+  });
+
+  it('uses GCLOUD_PROJECT when FIREBASE_PROJECT_ID is omitted', () => {
+    const env = validateEnv({ GCLOUD_PROJECT: 'my-prod-project' });
+    expect(env.FIREBASE_PROJECT_ID).toBe('my-prod-project');
+  });
+
+  it('rejects non-HTTPS CORS_ORIGINS in production', () => {
+    expect(() =>
+      validateEnv({
+        NODE_ENV: 'production',
+        CORS_ORIGINS: 'http://insecure.example.com',
+      }),
+    ).toThrow(/https:\/\//);
+  });
+
+  it('accepts HTTPS CORS_ORIGINS in production', () => {
+    const env = validateEnv({
+      NODE_ENV: 'production',
+      CORS_ORIGINS: 'https://app.example.com',
+    });
+    expect(env.NODE_ENV).toBe('production');
+  });
+});
