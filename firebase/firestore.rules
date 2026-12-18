@@ -1,0 +1,11 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // All Firestore reads and writes go through the NestJS API (Admin SDK).
+    // Client SDK direct access is denied by default.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
