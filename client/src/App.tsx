@@ -3,28 +3,8 @@ import { AppLayout } from './components/layout/AppLayout';
 import { AuthProvider } from './features/auth/AuthContext';
 import { ProtectedRoute } from './features/auth/components/ProtectedRoute';
 import { FeedPlaceholderPage } from './features/feed/FeedPlaceholderPage';
-
-function SettingsPlaceholder() {
-  return (
-    <div className="rounded-2xl border border-border-subtle bg-bg-surface p-6">
-      <h1 className="text-xl font-semibold text-text-primary">Settings</h1>
-      <p className="mt-2 text-sm text-text-secondary">
-        Profile &amp; security settings loading in Commit 6.
-      </p>
-    </div>
-  );
-}
-
-function PublicProfilePlaceholder() {
-  return (
-    <div className="rounded-2xl border border-border-subtle bg-bg-surface p-6">
-      <h1 className="text-xl font-semibold text-text-primary">Profile</h1>
-      <p className="mt-2 text-sm text-text-secondary">
-        Public profile view loading in Commit 6.
-      </p>
-    </div>
-  );
-}
+import { PublicProfilePage } from './features/profile/pages/PublicProfilePage';
+import { SettingsPage } from './features/profile/pages/SettingsPage';
 
 export function App() {
   return (
@@ -37,11 +17,11 @@ export function App() {
               path="/settings"
               element={
                 <ProtectedRoute>
-                  <SettingsPlaceholder />
+                  <SettingsPage />
                 </ProtectedRoute>
               }
             />
-            <Route path="/users/:uid" element={<PublicProfilePlaceholder />} />
+            <Route path="/users/:uid" element={<PublicProfilePage />} />
             <Route path="*" element={<FeedPlaceholderPage />} />
           </Routes>
         </AppLayout>
