@@ -6,6 +6,7 @@ import {
 import {
   type ChangeEvent,
   type FormEvent,
+  type ReactNode,
   useEffect,
   useRef,
   useState,
@@ -13,8 +14,20 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { Alert } from '../../../components/ui/Alert';
 import { Avatar } from '../../../components/ui/Avatar';
+import { Button } from '../../../components/ui/Button';
+import { Icon } from '../../../components/ui/Icon';
 import { Modal } from '../../../components/ui/Modal';
-import { Spinner } from '../../../components/ui/Spinner';
+import { SegmentedControl } from '../../../components/ui/SegmentedControl';
+import {
+  PasswordField,
+  TextAreaField,
+  TextField,
+} from '../../../components/ui/TextField';
+import {
+  type AccentPreset,
+  getStoredAccentPreset,
+  setAccentPreset,
+} from '../../../lib/accent-preset';
 import { auth } from '../../../lib/firebase';
 import { deleteMyAccount } from '../../auth/api';
 import { useAuth } from '../../auth/hooks';
@@ -22,18 +35,41 @@ import { formatAuthError } from '../../auth/lib/firebase-auth-errors';
 import { useUpdateProfile } from '../hooks';
 import { uploadUserAvatar, validateAvatarFile } from '../lib/avatar-upload';
 
-const inputClasses =
-  'w-full rounded-xl border border-border-subtle bg-bg-elevated px-3.5 py-2.5 text-sm text-text-primary placeholder:text-text-muted transition focus:border-border-strong focus:ring-2 focus:ring-accent-primary/40 focus:outline-none';
+const ACCENT_OPTIONS = [
+  { value: 'semantic', label: 'Semantic' },
+  { value: 'monochrome', label: 'Monochrome' },
+] as const;
 
-const labelClasses = 'mb-1.5 block text-xs font-medium text-text-secondary';
+function Section({
+  title,
+  description,
+  children,
+  tone = 'default',
+}: {
+  title: string;
+  description?: string;
+  children: ReactNode;
+  tone?: 'default' | 'danger';
+}) {
+  return (
+    <section
+      className={`surface p-5 ${tone === 'danger' ? 'border-danger/20' : ''}`}
+    >
+      <h2 className="text-sm font-semibold">{title}</h2>
+      {description && (
+        <p className="mt-0.5 text-[13px] text-text-muted">{description}</p>
+      )}
+      <div className="mt-4">{children}</div>
+    </section>
+  );
+}
 
 export function SettingsPage() {
   const { firebaseUser, profile, isPasswordProvider, signOut } = useAuth();
-  const updateProfileMutation = useUpdateProfile();
+  const updateProfile = useUpdateProfile();
   const navigate = useNavigate();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Profile form state
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [bio, setBio] = useState('');
@@ -41,25 +77,15 @@ export function SettingsPage() {
   const [profileNotice, setProfileNotice] = useState<string | null>(null);
   const [profileError, setProfileError] = useState<string | null>(null);
 
-  // Accent preset preview toggle (semantic vs monochrome)
-  const [accentPreset, setAccentPreset] = useState<'semantic' | 'monochrome'>(
-    () =>
-      document.documentElement.getAttribute('data-accent-preset') ===
-      'monochrome'
-        ? 'monochrome'
-        : 'semantic',
-  );
+  const [accent, setAccent] = useState<AccentPreset>(getStoredAccentPreset);
 
-  // Change password state
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
-  const [confirmNewPassword, setConfirmNewPassword] = useState('');
   const [passwordBusy, setPasswordBusy] = useState(false);
   const [passwordNotice, setPasswordNotice] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
 
-  // Delete account modal state
-  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
@@ -71,17 +97,15 @@ export function SettingsPage() {
     }
   }, [profile]);
 
-  const handlePresetChange = (preset: 'semantic' | 'monochrome') => {
-    setAccentPreset(preset);
-    document.documentElement.setAttribute('data-accent-preset', preset);
-  };
+  const displayName =
+    profile?.displayName || firebaseUser?.displayName || 'Account';
 
   const handleSaveProfile = async (e: FormEvent) => {
     e.preventDefault();
     setProfileError(null);
     setProfileNotice(null);
     try {
-      await updateProfileMutation.mutateAsync({
+      await updateProfile.mutateAsync({
         firstName: firstName.trim(),
         lastName: lastName.trim(),
         bio: bio.trim(),
@@ -92,27 +116,16 @@ export function SettingsPage() {
     }
   };
 
-  const handleAvatarSelected = async (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file || !firebaseUser) return;
-
-    const validation = validateAvatarFile(file);
-    if (!validation.ok) {
-      setProfileError(validation.error);
-      return;
-    }
-
+  const changeAvatar = async (
+    task: () => Promise<Parameters<typeof updateProfile.mutateAsync>[0]>,
+    success: string,
+  ) => {
     setAvatarBusy(true);
     setProfileError(null);
     setProfileNotice(null);
     try {
-      const uploaded = await uploadUserAvatar(firebaseUser.uid, file);
-      await updateProfileMutation.mutateAsync({
-        photoURL: uploaded.photoURL,
-        photoStoragePath: uploaded.photoStoragePath,
-      });
-      setProfileNotice('Profile photo updated.');
+      await updateProfile.mutateAsync(await task());
+      setProfileNotice(success);
     } catch (err) {
       setProfileError(formatAuthError(err));
     } finally {
@@ -120,49 +133,40 @@ export function SettingsPage() {
     }
   };
 
-  const handleRemoveAvatar = async () => {
-    setAvatarBusy(true);
-    setProfileError(null);
-    setProfileNotice(null);
-    try {
-      await updateProfileMutation.mutateAsync({
-        photoURL: null,
-        photoStoragePath: null,
-      });
-      setProfileNotice('Profile photo removed.');
-    } catch (err) {
-      setProfileError(formatAuthError(err));
-    } finally {
-      setAvatarBusy(false);
+  const handleAvatarSelected = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !firebaseUser) return;
+    const check = validateAvatarFile(file);
+    if (!check.ok) {
+      setProfileError(check.error);
+      return;
     }
+    void changeAvatar(
+      () => uploadUserAvatar(firebaseUser.uid, file),
+      'Profile photo updated.',
+    );
   };
 
   const handleChangePassword = async (e: FormEvent) => {
     e.preventDefault();
     setPasswordError(null);
     setPasswordNotice(null);
-
-    if (newPassword !== confirmNewPassword) {
-      setPasswordError('New passwords do not match.');
+    const user = auth.currentUser;
+    if (!user?.email) {
+      setPasswordError('No email and password sign-in is active.');
       return;
     }
-    if (!auth.currentUser || !auth.currentUser.email) {
-      setPasswordError('No email/password account is active.');
-      return;
-    }
-
     setPasswordBusy(true);
     try {
-      const credential = EmailAuthProvider.credential(
-        auth.currentUser.email,
-        currentPassword,
+      await reauthenticateWithCredential(
+        user,
+        EmailAuthProvider.credential(user.email, currentPassword),
       );
-      await reauthenticateWithCredential(auth.currentUser, credential);
-      await updatePassword(auth.currentUser, newPassword);
+      await updatePassword(user, newPassword);
       setCurrentPassword('');
       setNewPassword('');
-      setConfirmNewPassword('');
-      setPasswordNotice('Password updated successfully.');
+      setPasswordNotice('Password updated.');
     } catch (err) {
       setPasswordError(formatAuthError(err));
     } finally {
@@ -170,13 +174,13 @@ export function SettingsPage() {
     }
   };
 
-  const handleDeleteAccount = async () => {
+  const handleDelete = async () => {
     setDeleteBusy(true);
     setDeleteError(null);
     try {
       await deleteMyAccount();
       await signOut();
-      setDeleteModalOpen(false);
+      setDeleteOpen(false);
       void navigate('/');
     } catch (err) {
       setDeleteError(formatAuthError(err));
@@ -185,353 +189,210 @@ export function SettingsPage() {
     }
   };
 
-  const displayName =
-    profile?.displayName || firebaseUser?.displayName || 'Account';
-
   return (
-    <div className="space-y-6">
-      <div>
-        <p className="text-[11px] font-medium tracking-wider text-text-muted uppercase">
-          Account
-        </p>
-        <h1 className="text-2xl font-semibold tracking-tight text-text-primary">
-          Settings
-        </h1>
-      </div>
+    <div className="space-y-4">
+      <h1 className="mb-1 text-lg font-semibold">Settings</h1>
 
-      {/* Profile & Avatar Card */}
-      <section className="rounded-2xl border border-border-subtle bg-bg-surface p-6">
-        <h2 className="text-base font-semibold text-text-primary">Profile</h2>
-        <p className="mt-1 text-xs text-text-secondary">
-          Manage your public display details and profile photo.
-        </p>
-
-        {profileError && (
-          <Alert variant="error" className="mt-4">
-            {profileError}
-          </Alert>
-        )}
-        {profileNotice && (
-          <Alert variant="success" className="mt-4">
-            {profileNotice}
-          </Alert>
-        )}
-
-        {/* Avatar uploader */}
-        <div className="mt-5 flex flex-wrap items-center gap-4 border-b border-border-subtle pb-5">
+      <Section
+        title="Profile"
+        description="How you appear to other people on Chirp."
+      >
+        <div className="mb-5 flex items-center gap-4">
           <Avatar
             src={profile?.photoURL ?? firebaseUser?.photoURL}
             name={displayName}
             size="lg"
           />
-          <div className="space-y-2">
-            <div className="flex flex-wrap gap-2">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/jpeg,image/png,image/webp,image/gif"
-                className="sr-only"
-                aria-label="Upload profile photo"
-                onChange={e => void handleAvatarSelected(e)}
-              />
-              <button
-                type="button"
-                disabled={avatarBusy}
+          <div>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/gif"
+              className="sr-only"
+              tabIndex={-1}
+              aria-label="Upload profile photo"
+              onChange={handleAvatarSelected}
+            />
+            <div className="flex gap-2">
+              <Button
+                size="sm"
+                loading={avatarBusy}
+                icon={<Icon name="image" size={14} />}
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-border-strong bg-bg-elevated px-3.5 text-xs font-medium text-text-primary transition hover:bg-bg-hover disabled:opacity-60"
               >
-                {avatarBusy ? (
-                  <Spinner size="sm" label="Uploading photo" />
-                ) : (
-                  'Upload photo'
-                )}
-              </button>
+                Upload photo
+              </Button>
               {profile?.photoURL && (
-                <button
-                  type="button"
+                <Button
+                  size="sm"
+                  variant="ghost"
                   disabled={avatarBusy}
-                  onClick={() => void handleRemoveAvatar()}
-                  className="inline-flex min-h-10 items-center rounded-xl border border-border-subtle px-3.5 text-xs font-medium text-text-secondary transition hover:border-danger/40 hover:text-danger disabled:opacity-60"
+                  onClick={() =>
+                    void changeAvatar(
+                      () =>
+                        Promise.resolve({
+                          photoURL: null,
+                          photoStoragePath: null,
+                        }),
+                      'Profile photo removed.',
+                    )
+                  }
                 >
                   Remove
-                </button>
+                </Button>
               )}
             </div>
-            <p className="text-xs text-text-muted">
-              JPEG, PNG, WebP, or GIF up to 5 MB.
+            <p className="mt-1.5 text-xs text-text-muted">
+              JPEG, PNG, WebP or GIF, up to 5 MB.
             </p>
           </div>
         </div>
 
-        <form
-          onSubmit={e => void handleSaveProfile(e)}
-          className="mt-5 space-y-4"
-        >
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label htmlFor="settings-first" className={labelClasses}>
-                First name
-              </label>
-              <input
-                id="settings-first"
-                type="text"
-                required
-                maxLength={60}
-                value={firstName}
-                onChange={e => setFirstName(e.target.value)}
-                className={inputClasses}
-              />
-            </div>
-            <div>
-              <label htmlFor="settings-last" className={labelClasses}>
-                Last name
-              </label>
-              <input
-                id="settings-last"
-                type="text"
-                maxLength={60}
-                value={lastName}
-                onChange={e => setLastName(e.target.value)}
-                className={inputClasses}
-              />
-            </div>
-          </div>
-
-          <div>
-            <label htmlFor="settings-bio" className={labelClasses}>
-              Bio
-            </label>
-            <textarea
-              id="settings-bio"
-              rows={3}
-              maxLength={280}
-              value={bio}
-              onChange={e => setBio(e.target.value)}
-              placeholder="Write a short bio..."
-              className={inputClasses}
+        <form onSubmit={e => void handleSaveProfile(e)} className="space-y-3.5">
+          {profileError && <Alert variant="error">{profileError}</Alert>}
+          {profileNotice && <Alert variant="success">{profileNotice}</Alert>}
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+            <TextField
+              label="First name"
+              required
+              maxLength={60}
+              value={firstName}
+              onChange={e => setFirstName(e.target.value)}
+            />
+            <TextField
+              label="Last name"
+              maxLength={60}
+              value={lastName}
+              onChange={e => setLastName(e.target.value)}
             />
           </div>
-
+          <TextAreaField
+            label="Bio"
+            rows={3}
+            maxLength={280}
+            hint={`${bio.length}/280`}
+            value={bio}
+            onChange={e => setBio(e.target.value)}
+          />
           <div className="flex justify-end">
-            <button
+            <Button
               type="submit"
-              disabled={updateProfileMutation.isPending}
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-accent-primary px-5 py-2.5 text-sm font-medium text-white transition hover:bg-accent-primary-hover disabled:opacity-60"
+              variant="primary"
+              loading={updateProfile.isPending}
             >
-              {updateProfileMutation.isPending ? (
-                <Spinner size="sm" label="Saving" />
-              ) : (
-                'Save changes'
-              )}
-            </button>
+              Save changes
+            </Button>
           </div>
         </form>
-      </section>
+      </Section>
 
-      {/* Appearance Accent Preset Card */}
-      <section className="rounded-2xl border border-border-subtle bg-bg-surface p-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h2 className="text-base font-semibold text-text-primary">
-              Reaction Accent Style
-            </h2>
-            <p className="mt-1 text-xs text-text-secondary">
-              Compare semantic red dislikes vs. monochrome neutral dislikes.
-            </p>
-          </div>
-          <div className="inline-flex rounded-xl border border-border-subtle bg-bg-elevated p-1">
-            <button
-              type="button"
-              onClick={() => handlePresetChange('semantic')}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                accentPreset === 'semantic'
-                  ? 'bg-bg-hover text-text-primary'
-                  : 'text-text-secondary hover:text-text-primary'
-              }`}
-            >
-              Semantic
-            </button>
-            <button
-              type="button"
-              onClick={() => handlePresetChange('monochrome')}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                accentPreset === 'monochrome'
-                  ? 'bg-bg-hover text-text-primary'
-                  : 'text-text-secondary hover:text-text-primary'
-              }`}
-            >
-              Monochrome
-            </button>
-          </div>
-        </div>
-      </section>
-
-      {/* Change Password Card (email/password users only) */}
       {isPasswordProvider && (
-        <section className="rounded-2xl border border-border-subtle bg-bg-surface p-6">
-          <h2 className="text-base font-semibold text-text-primary">
-            Change password
-          </h2>
-          <p className="mt-1 text-xs text-text-secondary">
-            Re-enter your current password to set a new one.
-          </p>
-
-          {passwordError && (
-            <Alert variant="error" className="mt-4">
-              {passwordError}
-            </Alert>
-          )}
-          {passwordNotice && (
-            <Alert variant="success" className="mt-4">
-              {passwordNotice}
-            </Alert>
-          )}
-
+        <Section
+          title="Password"
+          description="Confirm your current password to choose a new one."
+        >
           <form
             onSubmit={e => void handleChangePassword(e)}
-            className="mt-4 space-y-3.5"
+            className="space-y-3.5"
           >
-            <div>
-              <label htmlFor="current-password" className={labelClasses}>
-                Current password
-              </label>
-              <input
-                id="current-password"
-                type="password"
+            {passwordError && <Alert variant="error">{passwordError}</Alert>}
+            {passwordNotice && (
+              <Alert variant="success">{passwordNotice}</Alert>
+            )}
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <PasswordField
+                label="Current password"
                 required
                 autoComplete="current-password"
                 value={currentPassword}
                 onChange={e => setCurrentPassword(e.target.value)}
-                className={inputClasses}
+              />
+              <PasswordField
+                label="New password"
+                required
+                minLength={6}
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={e => setNewPassword(e.target.value)}
               />
             </div>
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <label htmlFor="new-password" className={labelClasses}>
-                  New password
-                </label>
-                <input
-                  id="new-password"
-                  type="password"
-                  required
-                  minLength={6}
-                  autoComplete="new-password"
-                  value={newPassword}
-                  onChange={e => setNewPassword(e.target.value)}
-                  className={inputClasses}
-                />
-              </div>
-              <div>
-                <label htmlFor="confirm-new-password" className={labelClasses}>
-                  Confirm new password
-                </label>
-                <input
-                  id="confirm-new-password"
-                  type="password"
-                  required
-                  minLength={6}
-                  autoComplete="new-password"
-                  value={confirmNewPassword}
-                  onChange={e => setConfirmNewPassword(e.target.value)}
-                  className={inputClasses}
-                />
-              </div>
-            </div>
-
             <div className="flex justify-end">
-              <button
-                type="submit"
-                disabled={passwordBusy}
-                className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border-strong bg-bg-elevated px-4 py-2 text-sm font-medium text-text-primary transition hover:bg-bg-hover disabled:opacity-60"
-              >
-                {passwordBusy ? (
-                  <Spinner size="sm" label="Updating password" />
-                ) : (
-                  'Update password'
-                )}
-              </button>
+              <Button type="submit" loading={passwordBusy}>
+                Update password
+              </Button>
             </div>
           </form>
-        </section>
+        </Section>
       )}
 
-      {/* Session & Danger Zone */}
-      <section className="rounded-2xl border border-danger/25 bg-bg-surface p-6">
-        <h2 className="text-base font-semibold text-text-primary">
-          Session &amp; Danger Zone
-        </h2>
-        <p className="mt-1 text-xs text-text-secondary">
-          Sign out of this device or permanently delete your account, posts,
-          comments, reactions, and uploaded media.
-        </p>
+      <Section
+        title="Dislike colour"
+        description="Preview how the dislike reaction will look."
+      >
+        <SegmentedControl
+          ariaLabel="Dislike colour"
+          options={ACCENT_OPTIONS}
+          value={accent}
+          onChange={next => {
+            setAccent(next);
+            setAccentPreset(next);
+          }}
+        />
+      </Section>
 
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-          <button
-            type="button"
+      <Section
+        title="Account"
+        description="Sign out, or delete your account and everything you have posted."
+        tone="danger"
+      >
+        <div className="flex flex-wrap gap-2">
+          <Button
+            icon={<Icon name="logOut" size={15} />}
             onClick={() => void signOut().then(() => navigate('/'))}
-            className="min-h-11 rounded-xl border border-border-strong bg-bg-elevated px-4 py-2 text-sm font-medium text-text-primary transition hover:bg-bg-hover"
           >
             Log out
-          </button>
-
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="danger"
+            icon={<Icon name="trash" size={15} />}
             onClick={() => {
               setDeleteError(null);
-              setDeleteModalOpen(true);
+              setDeleteOpen(true);
             }}
-            className="min-h-11 rounded-xl border border-danger/40 bg-danger-soft px-4 py-2 text-sm font-medium text-red-200 transition hover:bg-danger/25"
           >
             Delete account
-          </button>
+          </Button>
         </div>
-      </section>
+      </Section>
 
-      {/* Delete Account Confirmation Modal */}
       <Modal
-        open={deleteModalOpen}
-        onClose={deleteBusy ? undefined : () => setDeleteModalOpen(false)}
+        open={deleteOpen}
+        onClose={deleteBusy ? undefined : () => setDeleteOpen(false)}
         titleId="delete-account-title"
       >
-        <h2
-          id="delete-account-title"
-          className="text-lg font-semibold text-text-primary"
-        >
+        <h2 id="delete-account-title" className="text-[17px] font-semibold">
           Delete your account?
         </h2>
-        <p className="mt-2 text-sm leading-relaxed text-text-secondary">
-          This action is permanent. Your profile, posts, comments, reactions,
-          and uploaded photos will be permanently deleted.
+        <p className="mt-2 text-[13px] leading-relaxed text-text-secondary">
+          This is permanent. Your profile, posts, comments, reactions and
+          uploaded photos will be deleted and cannot be recovered.
         </p>
-
         {deleteError && (
           <Alert variant="error" className="mt-4">
             {deleteError}
           </Alert>
         )}
-
-        <div className="mt-6 flex flex-wrap justify-end gap-3">
-          <button
-            type="button"
-            disabled={deleteBusy}
-            onClick={() => setDeleteModalOpen(false)}
-            className="min-h-10 rounded-xl border border-border-strong bg-bg-elevated px-4 text-sm font-medium text-text-primary transition hover:bg-bg-hover"
-          >
+        <div className="mt-6 flex justify-end gap-2">
+          <Button disabled={deleteBusy} onClick={() => setDeleteOpen(false)}>
             Cancel
-          </button>
-          <button
-            type="button"
-            disabled={deleteBusy}
-            onClick={() => void handleDeleteAccount()}
-            className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-danger px-4 text-sm font-medium text-white transition hover:bg-red-600 disabled:opacity-60"
+          </Button>
+          <Button
+            variant="danger-solid"
+            loading={deleteBusy}
+            onClick={() => void handleDelete()}
           >
-            {deleteBusy ? (
-              <Spinner size="sm" label="Deleting account" />
-            ) : (
-              'Permanently delete'
-            )}
-          </button>
+            Delete permanently
+          </Button>
         </div>
       </Modal>
     </div>

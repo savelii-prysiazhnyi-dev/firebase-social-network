@@ -21,7 +21,7 @@ export function EmptyState({
       </span>
       <h2 className="text-sm font-medium text-text-primary">{title}</h2>
       {description && (
-        <p className="mt-1 max-w-xs text-[13px] leading-relaxed text-text-muted">
+        <p className="mt-1 max-w-xs text-[13px] leading-relaxed text-balance text-text-muted">
           {description}
         </p>
       )}

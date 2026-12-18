@@ -1,82 +1,99 @@
-import { Link, useParams } from 'react-router-dom';
-import { Alert } from '../../../components/ui/Alert';
+import { useNavigate, useParams } from 'react-router-dom';
 import { Avatar } from '../../../components/ui/Avatar';
+import { Button } from '../../../components/ui/Button';
+import { EmptyState } from '../../../components/ui/EmptyState';
+import { Icon } from '../../../components/ui/Icon';
 import { Spinner } from '../../../components/ui/Spinner';
+import { ApiError } from '../../../lib/api';
 import { useAuth } from '../../auth/hooks';
 import { usePublicProfile } from '../hooks';
 
 export function PublicProfilePage() {
   const { uid } = useParams<{ uid: string }>();
   const { firebaseUser } = useAuth();
+  const navigate = useNavigate();
   const profileQuery = usePublicProfile(uid);
 
   if (profileQuery.isPending) {
     return (
-      <div className="flex min-h-[40vh] items-center justify-center">
+      <div className="flex min-h-[40vh] items-center justify-center text-text-muted">
         <Spinner size="lg" label="Loading profile" />
       </div>
     );
   }
 
   if (profileQuery.isError || !profileQuery.data) {
+    const notFound =
+      profileQuery.error instanceof ApiError &&
+      profileQuery.error.statusCode === 404;
     return (
-      <Alert variant="error">
-        {profileQuery.error?.message || 'User profile could not be found.'}
-      </Alert>
+      <div className="surface">
+        <EmptyState
+          icon="user"
+          title={notFound ? 'Profile not found' : 'Could not load profile'}
+          description={
+            notFound
+              ? 'This account may have been deleted.'
+              : 'Check your connection and try again.'
+          }
+          action={
+            <Button onClick={() => void navigate('/')}>Back to feed</Button>
+          }
+        />
+      </div>
     );
   }
 
   const user = profileQuery.data;
   const isOwner = firebaseUser?.uid === user.uid;
-  const joinedDate = new Date(user.createdAt).toLocaleDateString(undefined, {
+  const joined = new Date(user.createdAt).toLocaleDateString(undefined, {
     month: 'long',
     year: 'numeric',
   });
+  const name = user.displayName || 'Chirp user';
 
   return (
     <div className="space-y-6">
-      {/* Alloy-style spotlight profile header card */}
-      <section className="alloy-spotlight rounded-2xl border border-border-subtle bg-bg-surface p-6 sm:p-8">
-        <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-            <Avatar src={user.photoURL} name={user.displayName} size="xl" />
-            <div>
-              <h1 className="text-2xl font-semibold tracking-tight text-text-primary">
-                {user.displayName || 'Chirp User'}
-              </h1>
-              <p className="mt-1 text-xs text-text-muted">
-                Joined {joinedDate}
-              </p>
-              {user.bio && (
-                <p className="mt-3 max-w-lg text-sm leading-relaxed text-text-secondary">
-                  {user.bio}
-                </p>
-              )}
-            </div>
+      <section className="surface spotlight overflow-hidden px-6 pt-8 pb-6">
+        <div className="flex flex-col items-center gap-4 text-center sm:flex-row sm:items-end sm:gap-5 sm:text-left">
+          <Avatar src={user.photoURL} name={name} size="xl" />
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate text-xl font-semibold">{name}</h1>
+            <p className="mt-1 inline-flex items-center gap-1.5 text-[13px] text-text-muted">
+              <Icon name="calendar" size={14} />
+              Joined {joined}
+            </p>
           </div>
-
           {isOwner && (
-            <Link
-              to="/settings"
-              className="inline-flex min-h-10 shrink-0 items-center rounded-xl border border-border-strong bg-bg-elevated px-4 text-xs font-medium text-text-primary transition hover:bg-bg-hover"
-            >
+            <Button size="sm" onClick={() => void navigate('/settings')}>
               Edit profile
-            </Link>
+            </Button>
           )}
         </div>
+        {user.bio && (
+          <p className="mt-5 max-w-prose text-center text-sm leading-relaxed text-text-secondary sm:text-left">
+            {user.bio}
+          </p>
+        )}
       </section>
 
-      {/* Posts section shell (wired to GET /api/users/:uid/posts in Phase 2) */}
-      <section className="space-y-3">
-        <h2 className="text-sm font-semibold tracking-tight text-text-secondary uppercase">
+      <section aria-labelledby="profile-posts">
+        <h2
+          id="profile-posts"
+          className="mb-3 text-[11px] font-semibold tracking-wider text-text-muted uppercase"
+        >
           Posts
         </h2>
-        <div className="rounded-2xl border border-border-subtle bg-bg-surface p-6 text-sm text-text-secondary">
-          Posts by{' '}
-          <span className="font-medium text-text-primary">
-            {user.displayName}
-          </span>{' '}
-          will appear here once Post CRUD launches in Phase 2.
+        <div className="surface">
+          <EmptyState
+            icon="message"
+            title="No posts yet"
+            description={
+              isOwner
+                ? 'Posts you publish will appear here.'
+                : `${user.firstName || 'This user'} hasn't posted anything yet.`
+            }
+          />
         </div>
       </section>
     </div>
