@@ -5,7 +5,16 @@ const envSchema = z
     NODE_ENV: z
       .enum(['development', 'test', 'production'])
       .default('development'),
-    PORT: z.coerce.number().int().positive().default(3000),
+    PORT: z.preprocess(val => {
+      if (typeof val === 'number' && Number.isInteger(val) && val > 0) {
+        return val;
+      }
+      if (typeof val === 'string' && /^\d+$/.test(val.trim())) {
+        const parsed = Number(val.trim());
+        return parsed > 0 ? parsed : undefined;
+      }
+      return undefined;
+    }, z.number().int().positive().default(3000)),
     CORS_ORIGINS: z
       .string()
       .default(

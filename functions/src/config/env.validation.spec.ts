@@ -12,6 +12,12 @@ describe('validateEnv', () => {
     expect(env.FIREBASE_PROJECT_ID).toBe('demo-twitter-app');
   });
 
+  it('falls back to default PORT when Functions emulator sets a non-numeric PORT', () => {
+    expect(validateEnv({ PORT: '' }).PORT).toBe(3000);
+    resetValidatedEnvCache();
+    expect(validateEnv({ PORT: '/tmp/functions.sock' }).PORT).toBe(3000);
+  });
+
   it('uses GCLOUD_PROJECT when FIREBASE_PROJECT_ID is omitted', () => {
     const env = validateEnv({ GCLOUD_PROJECT: 'my-prod-project' });
     expect(env.FIREBASE_PROJECT_ID).toBe('my-prod-project');
