@@ -9,6 +9,10 @@ import type {
   PostAuthorSummary,
   PostReactionType,
 } from './dto/post.schemas.js';
+import {
+  extractQueryTokens,
+  matchesAllQueryTokens,
+} from './search-tokens.util.js';
 
 const POSTS_COLLECTION = 'posts';
 const USERS_COLLECTION = 'users';
@@ -40,6 +44,7 @@ export interface CreatePostRecord {
   dislikesCount: number;
   commentsCount: number;
   hotScore: number;
+  searchTokens: string[];
   createdAtMs: number;
 }
 
@@ -48,6 +53,7 @@ export interface UpdatePostRecord {
   text?: string;
   photoURL?: string | null;
   photoStoragePath?: string | null;
+  searchTokens?: string[];
 }
 
 export interface PaginatedPostRecords {
@@ -95,6 +101,7 @@ export class PostsRepository {
       dislikesCount: data.dislikesCount,
       commentsCount: data.commentsCount,
       hotScore: data.hotScore,
+      searchTokens: data.searchTokens,
       createdAt: createdAtTs,
       updatedAt: createdAtTs,
     });
@@ -149,16 +156,33 @@ export class PostsRepository {
     sort: 'hot' | 'latest';
     limit: number;
     cursor?: string;
+    q?: string;
   }): Promise<PaginatedPostRecords> {
-    const { sort, limit, cursor } = params;
-    const collection = this.firebase.firestore.collection(POSTS_COLLECTION);
+    const { sort, limit, cursor, q } = params;
+    const queryTokens = q ? extractQueryTokens(q) : [];
+
+    // If a non-empty search query has no valid >=2-char tokens, return empty immediately
+    if (q && q.trim().length > 0 && queryTokens.length === 0) {
+      return { items: [], nextCursor: null };
+    }
+
+    let baseQuery: FirebaseFirestore.Query =
+      this.firebase.firestore.collection(POSTS_COLLECTION);
+
+    if (queryTokens.length > 0) {
+      baseQuery = baseQuery.where(
+        'searchTokens',
+        'array-contains',
+        queryTokens[0],
+      );
+    }
 
     let query =
       sort === 'hot'
-        ? collection
+        ? baseQuery
             .orderBy('hotScore', 'desc')
             .orderBy(FieldPath.documentId(), 'desc')
-        : collection
+        : baseQuery
             .orderBy('createdAt', 'desc')
             .orderBy(FieldPath.documentId(), 'desc');
 
@@ -175,7 +199,17 @@ export class PostsRepository {
     }
 
     const snap = await query.limit(limit + 1).get();
-    return this.toPaginatedRecords(snap.docs, limit, sort);
+    const page = this.toPaginatedRecords(snap.docs, limit, sort);
+    if (queryTokens.length <= 1) {
+      return page;
+    }
+
+    return {
+      items: page.items.filter(item =>
+        matchesAllQueryTokens(item.title, item.text, queryTokens),
+      ),
+      nextCursor: page.nextCursor,
+    };
   }
 
   async findByAuthor(params: {

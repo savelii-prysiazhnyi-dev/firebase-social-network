@@ -21,6 +21,7 @@ import {
   PostsRepository,
   type UpdatePostRecord,
 } from './posts.repository.js';
+import { buildSearchTokens } from './search-tokens.util.js';
 
 const POST_FILE_SEGMENT_REGEX = /^[a-zA-Z0-9._-]+$/;
 
@@ -60,6 +61,7 @@ export class PostsService {
       dislikesCount: 0,
       commentsCount: 0,
       hotScore,
+      searchTokens: buildSearchTokens(input.title, input.text),
       createdAtMs,
     });
 
@@ -81,6 +83,7 @@ export class PostsService {
       sort: query.sort,
       limit: query.limit,
       cursor: query.cursor,
+      q: query.q,
     });
     return this.hydratePage(page.items, page.nextCursor, currentUser?.uid);
   }
@@ -161,6 +164,12 @@ export class PostsService {
     }
     if (input.text !== undefined) {
       patch.text = input.text;
+    }
+    if (input.title !== undefined || input.text !== undefined) {
+      patch.searchTokens = buildSearchTokens(
+        input.title ?? existing.title,
+        input.text ?? existing.text,
+      );
     }
     if (input.photoURL !== undefined) {
       patch.photoURL = input.photoURL;

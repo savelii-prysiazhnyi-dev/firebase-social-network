@@ -2,6 +2,7 @@ import { getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { computeHotScore } from '../posts/hot-score.util.js';
+import { buildSearchTokens } from '../posts/search-tokens.util.js';
 
 const DEFAULT_PROJECT_ID = 'demo-twitter-app';
 const DEFAULT_AUTH_HOST = '127.0.0.1:9099';
@@ -422,6 +423,7 @@ async function main(): Promise<void> {
       dislikesCount,
       commentsCount: activeCommentsCount,
       hotScore,
+      searchTokens: buildSearchTokens(post.title, post.text),
       createdAt: createdAtTs,
       updatedAt: createdAtTs,
     });

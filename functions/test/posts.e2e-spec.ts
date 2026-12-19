@@ -267,4 +267,62 @@ describe('Posts endpoints (e2e)', () => {
       })
       .expect(400);
   });
+
+  it('searches posts by prefix and multi-word queries and re-indexes on edit', async () => {
+    const server = ctx.app.getHttpServer();
+    const token = `nebula${Date.now().toString(36)}`;
+
+    const created = (
+      await request(server)
+        .post('/api/posts')
+        .set('Authorization', `Bearer ${aliceToken}`)
+        .send({
+          title: `Exploring ${token} architecture`,
+          text: 'Deep dive into quantum telemetry pipelines',
+        })
+        .expect(201)
+    ).body as PostResponse;
+    createdPostIds.push(created.id);
+
+    // Prefix + case-insensitive match
+    const prefixRes = (
+      await request(server)
+        .get(
+          `/api/posts?q=${encodeURIComponent(token.slice(0, 7).toUpperCase())}`,
+        )
+        .expect(200)
+    ).body as PaginatedPostsResponse;
+    expect(prefixRes.items.map(p => p.id)).toContain(created.id);
+
+    // Multi-word match (both terms present)
+    const multiRes = (
+      await request(server)
+        .get(`/api/posts?q=${encodeURIComponent(`${token} telemetry`)}`)
+        .expect(200)
+    ).body as PaginatedPostsResponse;
+    expect(multiRes.items.map(p => p.id)).toContain(created.id);
+
+    // Multi-word mismatch (second term absent)
+    const mismatchRes = (
+      await request(server)
+        .get(`/api/posts?q=${encodeURIComponent(`${token} nonmatchingterm`)}`)
+        .expect(200)
+    ).body as PaginatedPostsResponse;
+    expect(mismatchRes.items.map(p => p.id)).not.toContain(created.id);
+
+    // Edit title -> re-indexed with new term
+    const updatedToken = `quasar${Date.now().toString(36)}`;
+    await request(server)
+      .patch(`/api/posts/${created.id}`)
+      .set('Authorization', `Bearer ${aliceToken}`)
+      .send({ title: `Switched to ${updatedToken}` })
+      .expect(200);
+
+    const afterEditRes = (
+      await request(server)
+        .get(`/api/posts?q=${encodeURIComponent(updatedToken)}`)
+        .expect(200)
+    ).body as PaginatedPostsResponse;
+    expect(afterEditRes.items.map(p => p.id)).toContain(created.id);
+  });
 });

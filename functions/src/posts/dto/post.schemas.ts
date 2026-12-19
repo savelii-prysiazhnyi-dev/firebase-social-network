@@ -42,6 +42,7 @@ export const listPostsQuerySchema = z.object({
   sort: z.enum(['hot', 'latest']).default('hot'),
   limit: z.coerce.number().int().min(1).max(50).default(20),
   cursor: z.string().trim().min(1).max(512).optional(),
+  q: z.string().trim().max(100).optional(),
 });
 
 export type ListPostsQuery = z.infer<typeof listPostsQuerySchema>;
