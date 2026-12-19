@@ -12,7 +12,7 @@ A full-stack microblogging application built on **Firebase** (Authentication, Cl
 
 - **Node.js 22+**
 - **pnpm 12+**
-- **Java 21+** (required by Firebase Firestore/Storage emulators)
+- **Java 25+** (required by Firebase Firestore/Storage emulators)
 
 ## Local Development (Firebase Emulator Suite)
 

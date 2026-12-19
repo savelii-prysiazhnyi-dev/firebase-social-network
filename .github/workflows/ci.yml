@@ -36,11 +36,11 @@ jobs:
           cache: pnpm
           cache-dependency-path: functions/pnpm-lock.yaml
 
-      - name: Setup Java 21 (Firebase Emulators)
+      - name: Setup Java 25 (Firebase Emulators)
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: 25
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
