@@ -85,6 +85,32 @@ const PATHS = {
       <path d="M3 9.5h18M8 3v3M16 3v3" />
     </>
   ),
+  fileText: (
+    <>
+      <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
+      <path d="M14 3v6h6M8 13h8M8 17h5" />
+    </>
+  ),
+  moreHorizontal: (
+    <>
+      <circle cx="5" cy="12" r="1.25" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="12" r="1.25" fill="currentColor" stroke="none" />
+      <circle cx="19" cy="12" r="1.25" fill="currentColor" stroke="none" />
+    </>
+  ),
+  pencil: (
+    <>
+      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+      <path d="m14 6 4 4" />
+    </>
+  ),
+  thumbsUp: (
+    <path d="M7 11v9H4a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3Zm0 0 3.7-6.4A1.5 1.5 0 0 1 13.5 5.4V9h5.2a2 2 0 0 1 2 2.3l-1.1 7A2 2 0 0 1 17.6 20H7" />
+  ),
+  thumbsDown: (
+    <path d="M17 13V4h3a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-3Zm0 0-3.7 6.4a1.5 1.5 0 0 1-2.8-.8V15H5.3a2 2 0 0 1-2-2.3l1.1-7A2 2 0 0 1 6.4 4H17" />
+  ),
+  arrowLeft: <path d="M19 12H5M12 19l-7-7 7-7" />,
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof PATHS;
