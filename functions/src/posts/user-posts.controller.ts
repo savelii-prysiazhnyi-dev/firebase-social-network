@@ -1,5 +1,7 @@
 import { Controller, Get, Param, Query } from '@nestjs/common';
+import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import { Public } from '../common/decorators/public.decorator.js';
+import type { AuthenticatedUser } from '../common/types/authenticated-user.type.js';
 import {
   type ListUserPostsQuery,
   listUserPostsQuerySchema,
@@ -16,7 +18,8 @@ export class UserPostsController {
   listUserPosts(
     @Param('uid') uid: string,
     @Query({ schema: listUserPostsQuerySchema }) query: ListUserPostsQuery,
+    @CurrentUser({ optional: true }) user: AuthenticatedUser | undefined,
   ): Promise<PaginatedPostsResponse> {
-    return this.postsService.listUserPosts(uid, query);
+    return this.postsService.listUserPosts(uid, query, user);
   }
 }

@@ -44,8 +44,9 @@ export class PostsController {
   @Public()
   listFeed(
     @Query({ schema: listPostsQuerySchema }) query: ListPostsQuery,
+    @CurrentUser({ optional: true }) user: AuthenticatedUser | undefined,
   ): Promise<PaginatedPostsResponse> {
-    return this.postsService.listFeed(query);
+    return this.postsService.listFeed(query, user);
   }
 
   @Get('me')
@@ -58,8 +59,11 @@ export class PostsController {
 
   @Get(':id')
   @Public()
-  getPost(@Param('id') id: string): Promise<PostResponse> {
-    return this.postsService.getPostById(id);
+  getPost(
+    @Param('id') id: string,
+    @CurrentUser({ optional: true }) user: AuthenticatedUser | undefined,
+  ): Promise<PostResponse> {
+    return this.postsService.getPostById(id, user);
   }
 
   @Patch(':id')

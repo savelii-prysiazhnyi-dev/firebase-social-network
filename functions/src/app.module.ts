@@ -8,6 +8,7 @@ import { validateEnv } from './config/env.validation.js';
 import { FirebaseAdminModule } from './firebase/firebase-admin.module.js';
 import { HealthModule } from './health/health.module.js';
 import { PostsModule } from './posts/posts.module.js';
+import { ReactionsModule } from './reactions/reactions.module.js';
 import { UsersModule } from './users/users.module.js';
 
 @Module({
@@ -27,6 +28,7 @@ import { UsersModule } from './users/users.module.js';
     HealthModule,
     UsersModule,
     PostsModule,
+    ReactionsModule,
   ],
   providers: [
     ThrottlerGuard,

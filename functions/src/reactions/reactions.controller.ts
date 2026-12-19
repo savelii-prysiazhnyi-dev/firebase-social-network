@@ -1,0 +1,41 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Put,
+} from '@nestjs/common';
+import { CurrentUser } from '../common/decorators/current-user.decorator.js';
+import type { AuthenticatedUser } from '../common/types/authenticated-user.type.js';
+import {
+  type ReactionMutationResponse,
+  type SetReactionInput,
+  setReactionSchema,
+} from './dto/reaction.schemas.js';
+import { ReactionsService } from './reactions.service.js';
+
+@Controller('posts')
+export class ReactionsController {
+  constructor(private readonly reactionsService: ReactionsService) {}
+
+  @Put(':id/reaction')
+  @HttpCode(HttpStatus.OK)
+  setReaction(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body({ schema: setReactionSchema }) body: SetReactionInput,
+  ): Promise<ReactionMutationResponse> {
+    return this.reactionsService.setReaction(user, id, body);
+  }
+
+  @Delete(':id/reaction')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  removeReaction(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+  ): Promise<void> {
+    return this.reactionsService.removeReaction(user, id);
+  }
+}

@@ -5,10 +5,14 @@ import {
   Timestamp,
 } from 'firebase-admin/firestore';
 import { FirebaseAdminService } from '../firebase/firebase-admin.service.js';
-import type { PostAuthorSummary } from './dto/post.schemas.js';
+import type {
+  PostAuthorSummary,
+  PostReactionType,
+} from './dto/post.schemas.js';
 
 const POSTS_COLLECTION = 'posts';
 const USERS_COLLECTION = 'users';
+const REACTIONS_SUBCOLLECTION = 'reactions';
 
 export interface PostRecord {
   id: string;
@@ -227,6 +231,39 @@ export class PostsRepository {
             : 'Chirp user',
         photoURL: typeof data.photoURL === 'string' ? data.photoURL : null,
       });
+    }
+
+    return map;
+  }
+
+  async findUserReactionsForPosts(
+    postIds: string[],
+    uid: string,
+  ): Promise<Map<string, PostReactionType>> {
+    const uniquePostIds = [...new Set(postIds.filter(Boolean))];
+    const map = new Map<string, PostReactionType>();
+    if (uniquePostIds.length === 0 || !uid) {
+      return map;
+    }
+
+    const refs = uniquePostIds.map(postId =>
+      this.firebase.firestore
+        .collection(POSTS_COLLECTION)
+        .doc(postId)
+        .collection(REACTIONS_SUBCOLLECTION)
+        .doc(uid),
+    );
+    const snaps = await this.firebase.firestore.getAll(...refs);
+
+    for (let i = 0; i < snaps.length; i += 1) {
+      const snap = snaps[i];
+      if (!snap.exists) {
+        continue;
+      }
+      const type: unknown = snap.data()?.type;
+      if (type === 'like' || type === 'dislike') {
+        map.set(uniquePostIds[i], type);
+      }
     }
 
     return map;

@@ -11,6 +11,7 @@ import type {
   ListUserPostsQuery,
   PaginatedPostsResponse,
   PostAuthorSummary,
+  PostReactionType,
   PostResponse,
   UpdatePostInput,
 } from './dto/post.schemas.js';
@@ -69,16 +70,19 @@ export class PostsService {
       photoURL: user.photoURL,
     };
 
-    return this.toResponse(record, author);
+    return this.toResponse(record, author, null);
   }
 
-  async listFeed(query: ListPostsQuery): Promise<PaginatedPostsResponse> {
+  async listFeed(
+    query: ListPostsQuery,
+    currentUser?: AuthenticatedUser,
+  ): Promise<PaginatedPostsResponse> {
     const page = await this.postsRepository.findFeed({
       sort: query.sort,
       limit: query.limit,
       cursor: query.cursor,
     });
-    return this.hydratePage(page.items, page.nextCursor);
+    return this.hydratePage(page.items, page.nextCursor, currentUser?.uid);
   }
 
   async listMyPosts(
@@ -90,33 +94,44 @@ export class PostsService {
       limit: query.limit,
       cursor: query.cursor,
     });
-    return this.hydratePage(page.items, page.nextCursor);
+    return this.hydratePage(page.items, page.nextCursor, user.uid);
   }
 
   async listUserPosts(
     uid: string,
     query: ListUserPostsQuery,
+    currentUser?: AuthenticatedUser,
   ): Promise<PaginatedPostsResponse> {
     const page = await this.postsRepository.findByAuthor({
       authorId: uid,
       limit: query.limit,
       cursor: query.cursor,
     });
-    return this.hydratePage(page.items, page.nextCursor);
+    return this.hydratePage(page.items, page.nextCursor, currentUser?.uid);
   }
 
-  async getPostById(postId: string): Promise<PostResponse> {
+  async getPostById(
+    postId: string,
+    currentUser?: AuthenticatedUser,
+  ): Promise<PostResponse> {
     const record = await this.postsRepository.findById(postId);
     if (!record) {
       throw new NotFoundException('Post not found');
     }
 
-    const authors = await this.postsRepository.findAuthorsByUids([
-      record.authorId,
+    const [authors, reactions] = await Promise.all([
+      this.postsRepository.findAuthorsByUids([record.authorId]),
+      currentUser?.uid
+        ? this.postsRepository.findUserReactionsForPosts(
+            [record.id],
+            currentUser.uid,
+          )
+        : Promise.resolve(new Map<string, PostReactionType>()),
     ]);
     return this.toResponse(
       record,
       authors.get(record.authorId) ?? this.fallbackAuthor(record.authorId),
+      reactions.get(record.id) ?? null,
     );
   }
 
@@ -168,12 +183,14 @@ export class PostsService {
       await this.postsRepository.deleteStorageObject(oldPath);
     }
 
-    const authors = await this.postsRepository.findAuthorsByUids([
-      updated.authorId,
+    const [authors, reactions] = await Promise.all([
+      this.postsRepository.findAuthorsByUids([updated.authorId]),
+      this.postsRepository.findUserReactionsForPosts([updated.id], user.uid),
     ]);
     return this.toResponse(
       updated,
       authors.get(updated.authorId) ?? this.fallbackAuthor(updated.authorId),
+      reactions.get(updated.id) ?? null,
     );
   }
 
@@ -195,15 +212,23 @@ export class PostsService {
   private async hydratePage(
     records: PostRecord[],
     nextCursor: string | null,
+    currentUid?: string,
   ): Promise<PaginatedPostsResponse> {
-    const authors = await this.postsRepository.findAuthorsByUids(
-      records.map(r => r.authorId),
-    );
+    const [authors, reactions] = await Promise.all([
+      this.postsRepository.findAuthorsByUids(records.map(r => r.authorId)),
+      currentUid
+        ? this.postsRepository.findUserReactionsForPosts(
+            records.map(r => r.id),
+            currentUid,
+          )
+        : Promise.resolve(new Map<string, PostReactionType>()),
+    ]);
     return {
       items: records.map(record =>
         this.toResponse(
           record,
           authors.get(record.authorId) ?? this.fallbackAuthor(record.authorId),
+          reactions.get(record.id) ?? null,
         ),
       ),
       nextCursor,
@@ -213,6 +238,7 @@ export class PostsService {
   private toResponse(
     record: PostRecord,
     author: PostAuthorSummary,
+    myReaction: PostReactionType | null,
   ): PostResponse {
     return {
       id: record.id,
@@ -226,7 +252,7 @@ export class PostsService {
       dislikesCount: record.dislikesCount,
       commentsCount: record.commentsCount,
       hotScore: record.hotScore,
-      myReaction: null,
+      myReaction,
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,
     };

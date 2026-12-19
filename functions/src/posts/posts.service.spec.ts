@@ -50,6 +50,7 @@ describe('PostsService', () => {
     findFeed: ReturnType<typeof vi.fn>;
     findByAuthor: ReturnType<typeof vi.fn>;
     findAuthorsByUids: ReturnType<typeof vi.fn>;
+    findUserReactionsForPosts: ReturnType<typeof vi.fn>;
     deletePostCascade: ReturnType<typeof vi.fn>;
     deleteStorageObject: ReturnType<typeof vi.fn>;
   };
@@ -73,6 +74,7 @@ describe('PostsService', () => {
             ],
           ]),
         ),
+      findUserReactionsForPosts: vi.fn().mockResolvedValue(new Map()),
       deletePostCascade: vi.fn().mockResolvedValue(undefined),
       deleteStorageObject: vi.fn().mockResolvedValue(undefined),
     };
@@ -177,6 +179,28 @@ describe('PostsService', () => {
     expect(repo.deletePostCascade).toHaveBeenCalledWith(
       existing.id,
       'posts/uid-alice/post-12345678/pic.jpg',
+    );
+  });
+
+  it('hydrates myReaction on feed when currentUser is provided and skips lookup for guests', async () => {
+    const rec = makeRecord({ id: 'post-liked' });
+    repo.findFeed.mockResolvedValue({ items: [rec], nextCursor: null });
+    repo.findUserReactionsForPosts.mockResolvedValue(
+      new Map([['post-liked', 'like']]),
+    );
+
+    const guestPage = await service.listFeed({ sort: 'hot', limit: 20 });
+    expect(guestPage.items[0].myReaction).toBeNull();
+    expect(repo.findUserReactionsForPosts).not.toHaveBeenCalled();
+
+    const authedPage = await service.listFeed(
+      { sort: 'hot', limit: 20 },
+      makeUser(),
+    );
+    expect(authedPage.items[0].myReaction).toBe('like');
+    expect(repo.findUserReactionsForPosts).toHaveBeenCalledWith(
+      ['post-liked'],
+      'uid-alice',
     );
   });
 });
