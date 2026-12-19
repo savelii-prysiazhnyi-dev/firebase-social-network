@@ -7,6 +7,7 @@ import {
   Param,
   Put,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import type { AuthenticatedUser } from '../common/types/authenticated-user.type.js';
 import {
@@ -16,6 +17,8 @@ import {
 } from './dto/reaction.schemas.js';
 import { ReactionsService } from './reactions.service.js';
 
+@ApiTags('Reactions')
+@ApiBearerAuth()
 @Controller('posts')
 export class ReactionsController {
   constructor(private readonly reactionsService: ReactionsService) {}

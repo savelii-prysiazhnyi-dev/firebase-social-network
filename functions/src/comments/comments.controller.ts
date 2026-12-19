@@ -10,6 +10,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import { Public } from '../common/decorators/public.decorator.js';
 import type { AuthenticatedUser } from '../common/types/authenticated-user.type.js';
@@ -25,6 +26,8 @@ import {
   updateCommentSchema,
 } from './dto/comment.schemas.js';
 
+@ApiTags('Comments')
+@ApiBearerAuth()
 @Controller('posts/:postId/comments')
 export class CommentsController {
   constructor(private readonly commentsService: CommentsService) {}
