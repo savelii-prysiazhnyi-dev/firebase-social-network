@@ -72,6 +72,14 @@ npx -y firebase-tools@latest emulators:exec --only auth,firestore,storage "pnpm 
 pnpm --dir client check
 ```
 
+## Continuous Integration
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) (`CI`) runs two parallel jobs on every push and pull request:
+- **Backend (`functions`):** `pnpm check` + Firebase Emulator Suite (`auth,firestore,storage`) e2e and security-rules tests.
+- **Frontend (`client`):** `pnpm check` (Prettier, ESLint, strict TypeScript, Vite production build, Vitest).
+
+Future deployment workflows can gate on `on: workflow_run: workflows: ["CI"]` so deployments only run after a passing CI run.
+
 ## Switching to a Live Firebase Project
 
 1. Authenticate with the Firebase CLI:
