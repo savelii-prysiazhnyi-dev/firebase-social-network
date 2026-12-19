@@ -45,7 +45,15 @@ No Firebase cloud project or billing account is required for local development (
    - API Health: `http://127.0.0.1:5000/api/health`
    - API Readiness (Firestore): `http://127.0.0.1:5000/api/ready`
 
-5. **Frontend HMR (optional during UI dev):**
+5. **Seed sample data (optional, emulators must be running):**
+   Populates 5 verified test accounts (password `Password123!`, e.g. `maya@chirp.dev`), 12 posts, reactions, and threaded comments:
+   ```bash
+   pnpm --dir functions seed
+   # Or reset and re-seed:
+   pnpm --dir functions seed:reset
+   ```
+
+6. **Frontend HMR (optional during UI dev):**
    With emulators running, start Vite in a second terminal (`http://127.0.0.1:5173`, proxies `/api` to `:5000`):
    ```bash
    pnpm --dir client dev

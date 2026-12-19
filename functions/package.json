@@ -22,6 +22,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "NODE_ENV=test vitest run --config vitest.e2e.config.ts",
+    "seed": "pnpm build && node dist/scripts/seed-emulator.js",
+    "seed:reset": "pnpm build && node dist/scripts/seed-emulator.js --reset",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm build && pnpm test",
     "check:all": "pnpm check && pnpm test:e2e"
   },
