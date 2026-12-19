@@ -1,0 +1,70 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
+import { CurrentUser } from '../common/decorators/current-user.decorator.js';
+import { Public } from '../common/decorators/public.decorator.js';
+import type { AuthenticatedUser } from '../common/types/authenticated-user.type.js';
+import { CommentsService } from './comments.service.js';
+import {
+  type CommentResponse,
+  type CreateCommentInput,
+  createCommentSchema,
+  type ListCommentsQuery,
+  listCommentsQuerySchema,
+  type PaginatedCommentsResponse,
+  type UpdateCommentInput,
+  updateCommentSchema,
+} from './dto/comment.schemas.js';
+
+@Controller('posts/:postId/comments')
+export class CommentsController {
+  constructor(private readonly commentsService: CommentsService) {}
+
+  @Get()
+  @Public()
+  listComments(
+    @Param('postId') postId: string,
+    @Query({ schema: listCommentsQuerySchema }) query: ListCommentsQuery,
+  ): Promise<PaginatedCommentsResponse> {
+    return this.commentsService.listComments(postId, query);
+  }
+
+  @Post()
+  @HttpCode(HttpStatus.CREATED)
+  createComment(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('postId') postId: string,
+    @Body({ schema: createCommentSchema }) body: CreateCommentInput,
+  ): Promise<CommentResponse> {
+    return this.commentsService.createComment(user, postId, body);
+  }
+
+  @Patch(':commentId')
+  updateComment(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('postId') postId: string,
+    @Param('commentId') commentId: string,
+    @Body({ schema: updateCommentSchema }) body: UpdateCommentInput,
+  ): Promise<CommentResponse> {
+    return this.commentsService.updateComment(user, postId, commentId, body);
+  }
+
+  @Delete(':commentId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  deleteComment(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('postId') postId: string,
+    @Param('commentId') commentId: string,
+  ): Promise<void> {
+    return this.commentsService.deleteComment(user, postId, commentId);
+  }
+}

@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { CommentsModule } from './comments/comments.module.js';
 import { FirebaseAuthGuard } from './common/guards/firebase-auth.guard.js';
 import { configLoaders } from './config/index.js';
 import { validateEnv } from './config/env.validation.js';
@@ -29,6 +30,7 @@ import { UsersModule } from './users/users.module.js';
     UsersModule,
     PostsModule,
     ReactionsModule,
+    CommentsModule,
   ],
   providers: [
     ThrottlerGuard,
