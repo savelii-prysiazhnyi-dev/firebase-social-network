@@ -6,6 +6,8 @@ import { Icon } from '../../../components/ui/Icon';
 import { Spinner } from '../../../components/ui/Spinner';
 import { ApiError } from '../../../lib/api';
 import { useAuth } from '../../auth/hooks';
+import { PostList } from '../../posts/components/PostList';
+import { useUserPosts } from '../../posts/hooks';
 import { usePublicProfile } from '../hooks';
 
 export function PublicProfilePage() {
@@ -13,6 +15,7 @@ export function PublicProfilePage() {
   const { firebaseUser } = useAuth();
   const navigate = useNavigate();
   const profileQuery = usePublicProfile(uid);
+  const postsQuery = useUserPosts(uid);
 
   if (profileQuery.isPending) {
     return (
@@ -51,6 +54,7 @@ export function PublicProfilePage() {
     year: 'numeric',
   });
   const name = user.displayName || 'Chirp user';
+  const posts = postsQuery.data?.pages.flatMap(page => page.items) ?? [];
 
   return (
     <div className="space-y-6">
@@ -84,17 +88,21 @@ export function PublicProfilePage() {
         >
           Posts
         </h2>
-        <div className="surface">
-          <EmptyState
-            icon="message"
-            title="No posts yet"
-            description={
-              isOwner
-                ? 'Posts you publish will appear here.'
-                : `${user.firstName || 'This user'} hasn't posted anything yet.`
-            }
-          />
-        </div>
+        <PostList
+          posts={posts}
+          isPending={postsQuery.isPending}
+          isError={postsQuery.isError}
+          hasNextPage={Boolean(postsQuery.hasNextPage)}
+          isFetchingNextPage={postsQuery.isFetchingNextPage}
+          onLoadMore={() => void postsQuery.fetchNextPage()}
+          onRetry={() => void postsQuery.refetch()}
+          emptyTitle="No posts yet"
+          emptyDescription={
+            isOwner
+              ? 'Posts you publish will appear here.'
+              : `${user.firstName || 'This user'} hasn't posted anything yet.`
+          }
+        />
       </section>
     </div>
   );

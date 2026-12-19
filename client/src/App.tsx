@@ -3,6 +3,8 @@ import { AppLayout } from './components/layout/AppLayout';
 import { AuthProvider } from './features/auth/AuthContext';
 import { ProtectedRoute } from './features/auth/components/ProtectedRoute';
 import { FeedPage } from './features/feed/FeedPage';
+import { MyPostsPage } from './features/posts/pages/MyPostsPage';
+import { PostDetailPage } from './features/posts/pages/PostDetailPage';
 import { PublicProfilePage } from './features/profile/pages/PublicProfilePage';
 import { SettingsPage } from './features/profile/pages/SettingsPage';
 
@@ -13,6 +15,15 @@ export function App() {
         <AppLayout>
           <Routes>
             <Route path="/" element={<FeedPage />} />
+            <Route
+              path="/my-posts"
+              element={
+                <ProtectedRoute>
+                  <MyPostsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route path="/posts/:id" element={<PostDetailPage />} />
             <Route
               path="/settings"
               element={

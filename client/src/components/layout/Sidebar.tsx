@@ -82,6 +82,31 @@ export function Sidebar({ onNewPostClick }: SidebarProps) {
           )}
         </NavLink>
 
+        {signedIn ? (
+          <NavLink
+            to="/my-posts"
+            className={({ isActive }) =>
+              `${ITEM} ${isActive ? ITEM_ACTIVE : ITEM_IDLE}`
+            }
+          >
+            {({ isActive }) => (
+              <>
+                <NavIcon name="fileText" active={isActive} />
+                My Posts
+              </>
+            )}
+          </NavLink>
+        ) : (
+          <button
+            type="button"
+            onClick={() => requireVerifiedAuth('Sign in to view your posts')}
+            className={`${ITEM} ${ITEM_IDLE} w-full`}
+          >
+            <NavIcon name="fileText" active={false} />
+            My Posts
+          </button>
+        )}
+
         {signedIn && firebaseUser ? (
           <NavLink
             to={`/users/${firebaseUser.uid}`}

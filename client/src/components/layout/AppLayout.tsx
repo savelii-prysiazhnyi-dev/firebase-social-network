@@ -90,7 +90,7 @@ export function AppLayout({ children }: AppLayoutProps) {
 
   const handleNewPostClick = () => {
     if (!requireVerifiedAuth('Sign in to create a post')) return;
-    void navigate('/');
+    void navigate('/', { state: { focusComposer: Date.now() } });
   };
 
   return (
@@ -136,6 +136,18 @@ export function AppLayout({ children }: AppLayoutProps) {
         className="fixed inset-x-0 bottom-0 z-20 flex items-center border-t border-border-subtle bg-bg-canvas/90 px-2 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
       >
         <MobileTab to="/" icon="home" label="Feed" />
+        {signedIn ? (
+          <MobileTab to="/my-posts" icon="fileText" label="My Posts" />
+        ) : (
+          <button
+            type="button"
+            onClick={() => requireVerifiedAuth('Sign in to view your posts')}
+            className="flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-text-muted"
+          >
+            <Icon name="fileText" size={19} />
+            My Posts
+          </button>
+        )}
         <div className="flex flex-1 justify-center">
           <button
             type="button"
