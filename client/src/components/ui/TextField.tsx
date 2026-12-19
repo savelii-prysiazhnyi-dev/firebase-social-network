@@ -1,7 +1,6 @@
 import {
-  type InputHTMLAttributes,
+  type ComponentPropsWithRef,
   type ReactNode,
-  type TextareaHTMLAttributes,
   useId,
   useState,
 } from 'react';
@@ -49,10 +48,7 @@ function FieldShell({ id, label, hint, error, action, children }: ShellProps) {
   );
 }
 
-interface TextFieldProps extends Omit<
-  InputHTMLAttributes<HTMLInputElement>,
-  'id'
-> {
+interface TextFieldProps extends Omit<ComponentPropsWithRef<'input'>, 'id'> {
   label: string;
   hint?: string;
   error?: string | null;
@@ -117,7 +113,7 @@ export function PasswordField({
 }
 
 interface TextAreaFieldProps extends Omit<
-  TextareaHTMLAttributes<HTMLTextAreaElement>,
+  ComponentPropsWithRef<'textarea'>,
   'id'
 > {
   label: string;

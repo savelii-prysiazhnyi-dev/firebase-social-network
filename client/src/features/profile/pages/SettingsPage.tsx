@@ -1,3 +1,4 @@
+import { zodResolver } from '@hookform/resolvers/zod';
 import {
   EmailAuthProvider,
   reauthenticateWithCredential,
@@ -5,12 +6,12 @@ import {
 } from 'firebase/auth';
 import {
   type ChangeEvent,
-  type FormEvent,
   type ReactNode,
   useEffect,
   useRef,
   useState,
 } from 'react';
+import { useForm, useWatch } from 'react-hook-form';
 import { useNavigate } from 'react-router-dom';
 import { Alert } from '../../../components/ui/Alert';
 import { Avatar } from '../../../components/ui/Avatar';
@@ -34,6 +35,12 @@ import { useAuth } from '../../auth/hooks';
 import { formatAuthError } from '../../auth/lib/firebase-auth-errors';
 import { useUpdateProfile } from '../hooks';
 import { uploadUserAvatar, validateAvatarFile } from '../lib/avatar-upload';
+import {
+  type ChangePasswordFormValues,
+  changePasswordSchema,
+  type EditProfileFormValues,
+  editProfileSchema,
+} from '../schemas';
 
 const ACCENT_OPTIONS = [
   { value: 'semantic', label: 'Semantic' },
@@ -70,17 +77,12 @@ export function SettingsPage() {
   const navigate = useNavigate();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [firstName, setFirstName] = useState('');
-  const [lastName, setLastName] = useState('');
-  const [bio, setBio] = useState('');
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [profileNotice, setProfileNotice] = useState<string | null>(null);
   const [profileError, setProfileError] = useState<string | null>(null);
 
   const [accent, setAccent] = useState<AccentPreset>(getStoredAccentPreset);
 
-  const [currentPassword, setCurrentPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
   const [passwordBusy, setPasswordBusy] = useState(false);
   const [passwordNotice, setPasswordNotice] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
@@ -89,26 +91,39 @@ export function SettingsPage() {
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
+  const profileForm = useForm<EditProfileFormValues>({
+    resolver: zodResolver(editProfileSchema),
+    defaultValues: { firstName: '', lastName: '', bio: '' },
+  });
+
+  const passwordForm = useForm<ChangePasswordFormValues>({
+    resolver: zodResolver(changePasswordSchema),
+    defaultValues: { currentPassword: '', newPassword: '' },
+  });
+
+  const watchedBio = useWatch({ control: profileForm.control, name: 'bio' });
+
   useEffect(() => {
     if (profile) {
-      setFirstName(profile.firstName);
-      setLastName(profile.lastName);
-      setBio(profile.bio);
+      profileForm.reset({
+        firstName: profile.firstName,
+        lastName: profile.lastName,
+        bio: profile.bio,
+      });
     }
-  }, [profile]);
+  }, [profile, profileForm]);
 
   const displayName =
     profile?.displayName || firebaseUser?.displayName || 'Account';
 
-  const handleSaveProfile = async (e: FormEvent) => {
-    e.preventDefault();
+  const handleSaveProfile = async (values: EditProfileFormValues) => {
     setProfileError(null);
     setProfileNotice(null);
     try {
       await updateProfile.mutateAsync({
-        firstName: firstName.trim(),
-        lastName: lastName.trim(),
-        bio: bio.trim(),
+        firstName: values.firstName,
+        lastName: values.lastName,
+        bio: values.bio,
       });
       setProfileNotice('Profile updated.');
     } catch (err) {
@@ -148,8 +163,7 @@ export function SettingsPage() {
     );
   };
 
-  const handleChangePassword = async (e: FormEvent) => {
-    e.preventDefault();
+  const handleChangePassword = async (values: ChangePasswordFormValues) => {
     setPasswordError(null);
     setPasswordNotice(null);
     const user = auth.currentUser;
@@ -161,11 +175,10 @@ export function SettingsPage() {
     try {
       await reauthenticateWithCredential(
         user,
-        EmailAuthProvider.credential(user.email, currentPassword),
+        EmailAuthProvider.credential(user.email, values.currentPassword),
       );
-      await updatePassword(user, newPassword);
-      setCurrentPassword('');
-      setNewPassword('');
+      await updatePassword(user, values.newPassword);
+      passwordForm.reset();
       setPasswordNotice('Password updated.');
     } catch (err) {
       setPasswordError(formatAuthError(err));
@@ -248,31 +261,34 @@ export function SettingsPage() {
           </div>
         </div>
 
-        <form onSubmit={e => void handleSaveProfile(e)} className="space-y-3.5">
+        <form
+          noValidate
+          onSubmit={e => void profileForm.handleSubmit(handleSaveProfile)(e)}
+          className="space-y-3.5"
+        >
           {profileError && <Alert variant="error">{profileError}</Alert>}
           {profileNotice && <Alert variant="success">{profileNotice}</Alert>}
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             <TextField
               label="First name"
-              required
               maxLength={60}
-              value={firstName}
-              onChange={e => setFirstName(e.target.value)}
+              error={profileForm.formState.errors.firstName?.message}
+              {...profileForm.register('firstName')}
             />
             <TextField
               label="Last name"
               maxLength={60}
-              value={lastName}
-              onChange={e => setLastName(e.target.value)}
+              error={profileForm.formState.errors.lastName?.message}
+              {...profileForm.register('lastName')}
             />
           </div>
           <TextAreaField
             label="Bio"
             rows={3}
             maxLength={280}
-            hint={`${bio.length}/280`}
-            value={bio}
-            onChange={e => setBio(e.target.value)}
+            hint={`${(watchedBio ?? '').length}/280`}
+            error={profileForm.formState.errors.bio?.message}
+            {...profileForm.register('bio')}
           />
           <div className="flex justify-end">
             <Button
@@ -292,7 +308,10 @@ export function SettingsPage() {
           description="Confirm your current password to choose a new one."
         >
           <form
-            onSubmit={e => void handleChangePassword(e)}
+            noValidate
+            onSubmit={e =>
+              void passwordForm.handleSubmit(handleChangePassword)(e)
+            }
             className="space-y-3.5"
           >
             {passwordError && <Alert variant="error">{passwordError}</Alert>}
@@ -302,18 +321,15 @@ export function SettingsPage() {
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
               <PasswordField
                 label="Current password"
-                required
                 autoComplete="current-password"
-                value={currentPassword}
-                onChange={e => setCurrentPassword(e.target.value)}
+                error={passwordForm.formState.errors.currentPassword?.message}
+                {...passwordForm.register('currentPassword')}
               />
               <PasswordField
                 label="New password"
-                required
-                minLength={6}
                 autoComplete="new-password"
-                value={newPassword}
-                onChange={e => setNewPassword(e.target.value)}
+                error={passwordForm.formState.errors.newPassword?.message}
+                {...passwordForm.register('newPassword')}
               />
             </div>
             <div className="flex justify-end">

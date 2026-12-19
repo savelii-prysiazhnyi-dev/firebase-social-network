@@ -1,3 +1,4 @@
+import { zodResolver } from '@hookform/resolvers/zod';
 import {
   createUserWithEmailAndPassword,
   GoogleAuthProvider,
@@ -8,12 +9,12 @@ import {
 } from 'firebase/auth';
 import {
   type ChangeEvent,
-  type FormEvent,
   type ReactNode,
   useEffect,
   useRef,
   useState,
 } from 'react';
+import { useForm, useWatch } from 'react-hook-form';
 import { Alert } from '../../../components/ui/Alert';
 import { Avatar } from '../../../components/ui/Avatar';
 import { Button } from '../../../components/ui/Button';
@@ -34,6 +35,16 @@ import {
 import { syncUserProfile } from '../api';
 import { useAuth } from '../hooks';
 import { formatAuthError } from '../lib/firebase-auth-errors';
+import {
+  type CompleteProfileFormValues,
+  completeProfileSchema,
+  type ForgotPasswordFormValues,
+  forgotPasswordSchema,
+  type SignInFormValues,
+  signInSchema,
+  type SignUpFormValues,
+  signUpSchema,
+} from '../schemas';
 import type { AuthModalStep } from '../types';
 
 const TITLES: Record<AuthModalStep, string> = {
@@ -101,36 +112,82 @@ export function AuthModal() {
     signOut,
   } = useAuth();
 
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [firstName, setFirstName] = useState('');
-  const [lastName, setLastName] = useState('');
-  const [bio, setBio] = useState('');
+  const [lastEmail, setLastEmail] = useState('');
   const [busy, setBusy] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const profileSeededRef = useRef(false);
+
+  const signInForm = useForm<SignInFormValues>({
+    resolver: zodResolver(signInSchema),
+    defaultValues: { email: '', password: '' },
+  });
+
+  const signUpForm = useForm<SignUpFormValues>({
+    resolver: zodResolver(signUpSchema),
+    defaultValues: { email: '', password: '' },
+  });
+
+  const forgotForm = useForm<ForgotPasswordFormValues>({
+    resolver: zodResolver(forgotPasswordSchema),
+    defaultValues: { email: '' },
+  });
+
+  const completeProfileForm = useForm<CompleteProfileFormValues>({
+    resolver: zodResolver(completeProfileSchema),
+    defaultValues: { firstName: '', lastName: '', bio: '' },
+  });
+
+  const watchedFirstName = useWatch({
+    control: completeProfileForm.control,
+    name: 'firstName',
+  });
+  const watchedLastName = useWatch({
+    control: completeProfileForm.control,
+    name: 'lastName',
+  });
 
   useEffect(() => {
     setError(null);
     setNotice(null);
+    if (authModalStep !== 'complete-profile') {
+      profileSeededRef.current = false;
+    }
   }, [authModalStep, authModalOpen]);
 
   useEffect(() => {
-    if (authModalStep === 'complete-profile' && profile) {
+    if (
+      authModalStep === 'complete-profile' &&
+      profile &&
+      !profileSeededRef.current
+    ) {
       // Email sign-ups get a placeholder first name derived from the address;
       // start those users with an empty field instead of "jane.doe42".
       const derived = profile.email?.split('@')[0]?.slice(0, 60);
       const isPlaceholderName =
         !profile.lastName && !profile.bio && profile.firstName === derived;
-      setFirstName(
-        prev => prev || (isPlaceholderName ? '' : profile.firstName),
-      );
-      setLastName(prev => prev || profile.lastName);
-      setBio(prev => prev || profile.bio);
+      completeProfileForm.reset({
+        firstName: isPlaceholderName ? '' : profile.firstName,
+        lastName: profile.lastName,
+        bio: profile.bio,
+      });
+      profileSeededRef.current = true;
     }
-  }, [authModalStep, profile]);
+  }, [authModalStep, profile, completeProfileForm]);
+
+  const switchStep = (next: AuthModalStep, carryEmail?: string) => {
+    const emailToCarry = carryEmail?.trim() ?? lastEmail;
+    if (emailToCarry) {
+      setLastEmail(emailToCarry);
+      if (next === 'sign-in') signInForm.setValue('email', emailToCarry);
+      if (next === 'sign-up') signUpForm.setValue('email', emailToCarry);
+      if (next === 'forgot-password')
+        forgotForm.setValue('email', emailToCarry);
+    }
+    setAuthModalStep(next);
+  };
 
   const run = async (task: () => Promise<void>) => {
     setBusy(true);
@@ -150,9 +207,12 @@ export function AuthModal() {
       await signInWithPopup(auth, new GoogleAuthProvider());
       const synced = await syncUserProfile({});
       await refreshProfile();
-      setFirstName(synced.firstName);
-      setLastName(synced.lastName);
-      setBio(synced.bio);
+      completeProfileForm.reset({
+        firstName: synced.firstName,
+        lastName: synced.lastName,
+        bio: synced.bio,
+      });
+      profileSeededRef.current = true;
       if (authModalStep === 'sign-up' || !synced.bio) {
         setAuthModalStep('complete-profile');
       } else {
@@ -160,13 +220,13 @@ export function AuthModal() {
       }
     });
 
-  const handleSignIn = (e: FormEvent) => {
-    e.preventDefault();
-    return run(async () => {
+  const handleSignIn = (values: SignInFormValues) =>
+    run(async () => {
+      setLastEmail(values.email);
       const cred = await signInWithEmailAndPassword(
         auth,
-        email.trim(),
-        password,
+        values.email,
+        values.password,
       );
       if (!cred.user.emailVerified) {
         setAuthModalStep('verify-email');
@@ -174,32 +234,31 @@ export function AuthModal() {
       }
       await syncUserProfile({});
       await refreshProfile();
+      signInForm.reset({ email: values.email, password: '' });
       closeAuthModal();
     });
-  };
 
-  const handleSignUp = (e: FormEvent) => {
-    e.preventDefault();
-    return run(async () => {
+  const handleSignUp = (values: SignUpFormValues) =>
+    run(async () => {
+      setLastEmail(values.email);
       const cred = await createUserWithEmailAndPassword(
         auth,
-        email.trim(),
-        password,
+        values.email,
+        values.password,
       );
       await sendEmailVerification(cred.user);
+      signUpForm.reset({ email: values.email, password: '' });
       setAuthModalStep('verify-email');
     });
-  };
 
-  const handleForgot = (e: FormEvent) => {
-    e.preventDefault();
-    return run(async () => {
-      await sendPasswordResetEmail(auth, email.trim());
+  const handleForgot = (values: ForgotPasswordFormValues) =>
+    run(async () => {
+      setLastEmail(values.email);
+      await sendPasswordResetEmail(auth, values.email);
       setNotice(
         'If an account exists for that email, a reset link is on its way.',
       );
     });
-  };
 
   const handleCheckVerification = () =>
     run(async () => {
@@ -244,22 +303,20 @@ export function AuthModal() {
     }
   };
 
-  const handleCompleteProfile = (e: FormEvent) => {
-    e.preventDefault();
-    return run(async () => {
+  const handleCompleteProfile = (values: CompleteProfileFormValues) =>
+    run(async () => {
       await updateMyProfile({
-        firstName: firstName.trim() || undefined,
-        lastName: lastName.trim(),
-        bio: bio.trim(),
+        firstName: values.firstName,
+        lastName: values.lastName,
+        bio: values.bio,
       });
       await refreshProfile();
       closeAuthModal();
     });
-  };
 
   const canDismiss = authModalStep !== 'verify-email';
   const profileName =
-    [firstName, lastName].filter(Boolean).join(' ') ||
+    [watchedFirstName, watchedLastName].filter(Boolean).join(' ') ||
     profile?.displayName ||
     'You';
 
@@ -327,26 +384,30 @@ export function AuthModal() {
 
       {authModalStep === 'sign-in' && (
         <>
-          <form onSubmit={e => void handleSignIn(e)} className="space-y-3.5">
+          <form
+            noValidate
+            onSubmit={e => void signInForm.handleSubmit(handleSignIn)(e)}
+            className="space-y-3.5"
+          >
             <TextField
               label="Email"
               type="email"
-              required
               autoComplete="email"
               placeholder="you@example.com"
-              value={email}
-              onChange={e => setEmail(e.target.value)}
+              error={signInForm.formState.errors.email?.message}
+              {...signInForm.register('email')}
             />
             <PasswordField
               label="Password"
-              required
               autoComplete="current-password"
-              value={password}
-              onChange={e => setPassword(e.target.value)}
+              error={signInForm.formState.errors.password?.message}
+              {...signInForm.register('password')}
               action={
                 <button
                   type="button"
-                  onClick={() => setAuthModalStep('forgot-password')}
+                  onClick={() =>
+                    switchStep('forgot-password', signInForm.getValues('email'))
+                  }
                   className="rounded text-xs text-text-muted transition-colors hover:text-text-primary"
                 >
                   Forgot password?
@@ -359,7 +420,11 @@ export function AuthModal() {
           </form>
           <p className="mt-5 text-center text-[13px] text-text-muted">
             New to Chirp?{' '}
-            <TextLink onClick={() => setAuthModalStep('sign-up')}>
+            <TextLink
+              onClick={() =>
+                switchStep('sign-up', signInForm.getValues('email'))
+              }
+            >
               Create an account
             </TextLink>
           </p>
@@ -369,24 +434,25 @@ export function AuthModal() {
 
       {authModalStep === 'sign-up' && (
         <>
-          <form onSubmit={e => void handleSignUp(e)} className="space-y-3.5">
+          <form
+            noValidate
+            onSubmit={e => void signUpForm.handleSubmit(handleSignUp)(e)}
+            className="space-y-3.5"
+          >
             <TextField
               label="Email"
               type="email"
-              required
               autoComplete="email"
               placeholder="you@example.com"
-              value={email}
-              onChange={e => setEmail(e.target.value)}
+              error={signUpForm.formState.errors.email?.message}
+              {...signUpForm.register('email')}
             />
             <PasswordField
               label="Password"
-              required
-              minLength={6}
               autoComplete="new-password"
               hint="At least 6 characters."
-              value={password}
-              onChange={e => setPassword(e.target.value)}
+              error={signUpForm.formState.errors.password?.message}
+              {...signUpForm.register('password')}
             />
             <Button type="submit" variant="primary" fullWidth loading={busy}>
               Create account
@@ -394,7 +460,11 @@ export function AuthModal() {
           </form>
           <p className="mt-5 text-center text-[13px] text-text-muted">
             Already have an account?{' '}
-            <TextLink onClick={() => setAuthModalStep('sign-in')}>
+            <TextLink
+              onClick={() =>
+                switchStep('sign-in', signUpForm.getValues('email'))
+              }
+            >
               Sign in
             </TextLink>
           </p>
@@ -403,7 +473,11 @@ export function AuthModal() {
       )}
 
       {authModalStep === 'forgot-password' && (
-        <form onSubmit={e => void handleForgot(e)} className="space-y-4">
+        <form
+          noValidate
+          onSubmit={e => void forgotForm.handleSubmit(handleForgot)(e)}
+          className="space-y-4"
+        >
           <p className="text-[13px] leading-relaxed text-text-secondary">
             Enter the email you signed up with and we will send you a link to
             choose a new password.
@@ -411,17 +485,20 @@ export function AuthModal() {
           <TextField
             label="Email"
             type="email"
-            required
             autoComplete="email"
             placeholder="you@example.com"
-            value={email}
-            onChange={e => setEmail(e.target.value)}
+            error={forgotForm.formState.errors.email?.message}
+            {...forgotForm.register('email')}
           />
           <Button type="submit" variant="primary" fullWidth loading={busy}>
             Send reset link
           </Button>
           <p className="text-center text-[13px]">
-            <TextLink onClick={() => setAuthModalStep('sign-in')}>
+            <TextLink
+              onClick={() =>
+                switchStep('sign-in', forgotForm.getValues('email'))
+              }
+            >
               Back to sign in
             </TextLink>
           </p>
@@ -439,7 +516,7 @@ export function AuthModal() {
             <p className="text-[13px] leading-relaxed text-text-secondary">
               We sent a verification link to{' '}
               <span className="font-medium text-text-primary">
-                {firebaseUser?.email ?? email}
+                {firebaseUser?.email ?? lastEmail}
               </span>
               . Open it, then come back here.
             </p>
@@ -476,7 +553,10 @@ export function AuthModal() {
 
       {authModalStep === 'complete-profile' && (
         <form
-          onSubmit={e => void handleCompleteProfile(e)}
+          noValidate
+          onSubmit={e =>
+            void completeProfileForm.handleSubmit(handleCompleteProfile)(e)
+          }
           className="space-y-4"
         >
           <div className="flex items-center gap-4">
@@ -512,18 +592,17 @@ export function AuthModal() {
           <div className="grid grid-cols-2 gap-3">
             <TextField
               label="First name"
-              required
               maxLength={60}
               autoComplete="given-name"
-              value={firstName}
-              onChange={e => setFirstName(e.target.value)}
+              error={completeProfileForm.formState.errors.firstName?.message}
+              {...completeProfileForm.register('firstName')}
             />
             <TextField
               label="Last name"
               maxLength={60}
               autoComplete="family-name"
-              value={lastName}
-              onChange={e => setLastName(e.target.value)}
+              error={completeProfileForm.formState.errors.lastName?.message}
+              {...completeProfileForm.register('lastName')}
             />
           </div>
           <TextAreaField
@@ -531,8 +610,8 @@ export function AuthModal() {
             rows={3}
             maxLength={280}
             placeholder="A line or two about you"
-            value={bio}
-            onChange={e => setBio(e.target.value)}
+            error={completeProfileForm.formState.errors.bio?.message}
+            {...completeProfileForm.register('bio')}
           />
           <Button type="submit" variant="primary" fullWidth loading={busy}>
             Save and continue
