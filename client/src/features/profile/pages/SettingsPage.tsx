@@ -177,14 +177,22 @@ export function SettingsPage() {
   const handleDelete = async () => {
     setDeleteBusy(true);
     setDeleteError(null);
+    let deleted = false;
     try {
       await deleteMyAccount();
-      await signOut();
-      setDeleteOpen(false);
-      void navigate('/');
+      deleted = true;
     } catch (err) {
       setDeleteError(formatAuthError(err));
     } finally {
+      if (deleted) {
+        try {
+          await signOut();
+        } catch {
+          // Account is already deleted on the server; proceed with local cleanup.
+        }
+        setDeleteOpen(false);
+        void navigate('/');
+      }
       setDeleteBusy(false);
     }
   };

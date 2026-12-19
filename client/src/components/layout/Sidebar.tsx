@@ -87,6 +87,7 @@ export function Sidebar({ onNewPostClick }: SidebarProps) {
           type="search"
           aria-label="Search posts"
           placeholder="Search posts"
+          maxLength={100}
           value={searchInput}
           onChange={e => setSearchInput(e.target.value)}
           className="h-9 w-full rounded-lg border border-border-subtle bg-bg-surface pr-8 pl-9 text-[13px] text-text-primary placeholder:text-text-muted transition-colors hover:border-border-strong focus:border-accent-primary/60 focus:ring-3 focus:ring-accent-primary/15 focus:outline-none"

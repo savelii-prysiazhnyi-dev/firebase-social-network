@@ -10,10 +10,11 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import { auth } from '../../lib/firebase';
-import { syncUserProfile } from './api';
+import { getMyProfile } from './api';
 import type { AuthModalStep, UserProfile } from './types';
 
 const GUEST_SKIP_STORAGE_KEY = 'chirp:guest-auth-skipped';
@@ -66,14 +67,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [authModalStep, setAuthModalStep] = useState<AuthModalStep>('sign-in');
   const [authModalPrompt, setAuthModalPrompt] = useState<string | null>(null);
   const [initialGuestCheckDone, setInitialGuestCheckDone] = useState(false);
+  const prevUidRef = useRef<string | null | undefined>(undefined);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, user => {
+      const nextUid = user?.uid ?? null;
+      if (prevUidRef.current !== undefined && prevUidRef.current !== nextUid) {
+        queryClient.clear();
+      }
+      prevUidRef.current = nextUid;
       setFirebaseUser(user);
       setIsAuthLoading(false);
-      if (!user) {
-        queryClient.removeQueries({ queryKey: MY_PROFILE_QUERY_KEY });
-      }
     });
     return unsubscribe;
   }, [queryClient]);
@@ -98,7 +102,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const profileQuery = useQuery({
     queryKey: [...MY_PROFILE_QUERY_KEY, firebaseUser?.uid ?? 'anon'],
-    queryFn: () => syncUserProfile({}),
+    queryFn: () => getMyProfile(),
     enabled: Boolean(firebaseUser && isVerified),
   });
 
@@ -156,7 +160,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     markSkippedGuestModal();
     await firebaseSignOut(auth);
-    queryClient.removeQueries({ queryKey: MY_PROFILE_QUERY_KEY });
+    queryClient.clear();
     setAuthModalOpen(false);
   }, [queryClient]);
 

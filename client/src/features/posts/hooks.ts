@@ -33,14 +33,14 @@ export function useFeedPosts(sort: FeedSort, query = '', limit = 20) {
   });
 }
 
-export function useMyPosts(enabled = true, limit = 20) {
+export function useMyPosts(uid: string | undefined, limit = 20) {
   return useInfiniteQuery({
-    queryKey: ['posts', 'me', limit],
+    queryKey: ['posts', 'me', uid ?? 'anon', limit],
     queryFn: ({ pageParam }) =>
       listMyPosts({ limit, cursor: pageParam ?? undefined }),
     initialPageParam: null as string | null,
     getNextPageParam: lastPage => lastPage.nextCursor,
-    enabled,
+    enabled: Boolean(uid),
   });
 }
 

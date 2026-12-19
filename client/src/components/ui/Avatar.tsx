@@ -42,6 +42,7 @@ export function Avatar({
       <img
         src={src}
         alt={`${name}'s avatar`}
+        referrerPolicy="no-referrer"
         className={`${sizeClass} shrink-0 rounded-full object-cover ring-1 ring-white/10 ${className}`}
       />
     );

@@ -35,6 +35,7 @@ export function PostCard({
   const shouldClamp = !detailView && !expanded;
 
   const handleReact = (clicked: PostReactionType) => {
+    if (toggleReaction.isPending) return;
     if (!requireVerifiedAuth('Sign in to react to posts')) return;
     toggleReaction.mutate({ post, clicked });
   };
@@ -110,6 +111,7 @@ export function PostCard({
             src={post.photoURL}
             alt={post.title}
             loading="lazy"
+            referrerPolicy="no-referrer"
             className="max-h-[420px] w-full object-cover"
           />
         </div>
@@ -225,6 +227,7 @@ export function PostCard({
         <div className="mt-4 flex items-center gap-1.5 border-t border-border-subtle pt-3">
           <button
             type="button"
+            disabled={toggleReaction.isPending}
             aria-pressed={post.myReaction === 'like'}
             aria-label={
               post.myReaction === 'like'
@@ -232,7 +235,7 @@ export function PostCard({
                 : `Like post (${post.likesCount})`
             }
             onClick={() => handleReact('like')}
-            className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-colors ${
+            className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-colors disabled:opacity-60 ${
               post.myReaction === 'like'
                 ? 'bg-accent-primary-soft text-accent-primary'
                 : 'text-text-muted hover:bg-bg-hover hover:text-text-primary'
@@ -243,6 +246,7 @@ export function PostCard({
           </button>
           <button
             type="button"
+            disabled={toggleReaction.isPending}
             aria-pressed={post.myReaction === 'dislike'}
             aria-label={
               post.myReaction === 'dislike'
@@ -250,7 +254,7 @@ export function PostCard({
                 : `Dislike post (${post.dislikesCount})`
             }
             onClick={() => handleReact('dislike')}
-            className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-colors ${
+            className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-colors disabled:opacity-60 ${
               post.myReaction === 'dislike'
                 ? 'bg-reaction-dislike-soft text-reaction-dislike'
                 : 'text-text-muted hover:bg-bg-hover hover:text-text-primary'

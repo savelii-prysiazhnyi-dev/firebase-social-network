@@ -1,13 +1,27 @@
 import { useNavigate } from 'react-router-dom';
 import { Button } from '../../../components/ui/Button';
 import { Icon } from '../../../components/ui/Icon';
+import { useAuth } from '../../auth/hooks';
 import { PostList } from '../components/PostList';
 import { useMyPosts } from '../hooks';
+import type { Post } from '../types';
+
+function dedupeById(items: Post[]): Post[] {
+  const seen = new Set<string>();
+  return items.filter(item => {
+    if (seen.has(item.id)) return false;
+    seen.add(item.id);
+    return true;
+  });
+}
 
 export function MyPostsPage() {
   const navigate = useNavigate();
-  const myPostsQuery = useMyPosts(true);
-  const posts = myPostsQuery.data?.pages.flatMap(page => page.items) ?? [];
+  const { firebaseUser } = useAuth();
+  const myPostsQuery = useMyPosts(firebaseUser?.uid);
+  const posts = dedupeById(
+    myPostsQuery.data?.pages.flatMap(page => page.items) ?? [],
+  );
 
   const handleCompose = () => {
     void navigate('/', { state: { focusComposer: Date.now() } });

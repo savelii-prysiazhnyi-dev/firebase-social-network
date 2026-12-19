@@ -54,7 +54,13 @@ export function PublicProfilePage() {
     year: 'numeric',
   });
   const name = user.displayName || 'Chirp user';
-  const posts = postsQuery.data?.pages.flatMap(page => page.items) ?? [];
+  const rawPosts = postsQuery.data?.pages.flatMap(page => page.items) ?? [];
+  const seenPostIds = new Set<string>();
+  const posts = rawPosts.filter(post => {
+    if (seenPostIds.has(post.id)) return false;
+    seenPostIds.add(post.id);
+    return true;
+  });
 
   return (
     <div className="space-y-6">

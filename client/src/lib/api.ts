@@ -49,13 +49,18 @@ export function normalizeAxiosError(error: unknown): ApiError {
       return new ApiError(data as ApiErrorEnvelope);
     }
 
+    const safeTextMessage =
+      typeof data === 'string' &&
+      data.trim().length > 0 &&
+      data.length <= 300 &&
+      !/<[a-z][\s\S]*>/i.test(data)
+        ? data.trim()
+        : null;
+
     return new ApiError({
       statusCode: response?.status ?? 0,
       error: response?.statusText || 'Network Error',
-      message:
-        typeof data === 'string' && data
-          ? data
-          : axiosErr.message || 'Request failed',
+      message: safeTextMessage ?? (axiosErr.message || 'Request failed'),
     });
   }
 
@@ -82,6 +87,7 @@ export function createApiClient(
 
   const client = axios.create({
     baseURL,
+    timeout: 15_000,
     headers: {
       Accept: 'application/json',
     },

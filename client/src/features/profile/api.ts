@@ -1,4 +1,4 @@
-import { apiClient } from '../../lib/api';
+import { ApiError, apiClient } from '../../lib/api';
 import type { UserProfile } from '../auth/types';
 import type { PublicUserProfile, UpdateProfileInput } from './types';
 
@@ -12,6 +12,16 @@ export async function updateMyProfile(
 export async function getPublicProfile(
   uid: string,
 ): Promise<PublicUserProfile> {
-  const { data } = await apiClient.get<PublicUserProfile>(`/users/${uid}`);
+  const trimmed = uid.trim();
+  if (!trimmed || trimmed === 'me') {
+    throw new ApiError({
+      statusCode: 404,
+      error: 'Not Found',
+      message: 'User not found',
+    });
+  }
+  const { data } = await apiClient.get<PublicUserProfile>(
+    `/users/${encodeURIComponent(trimmed)}`,
+  );
   return data;
 }

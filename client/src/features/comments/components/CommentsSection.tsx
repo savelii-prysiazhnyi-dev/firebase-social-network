@@ -15,7 +15,14 @@ export function CommentsSection({
   commentsCount,
 }: CommentsSectionProps) {
   const commentsQuery = usePostComments(postId);
-  const comments = commentsQuery.data?.pages.flatMap(page => page.items) ?? [];
+  const rawComments =
+    commentsQuery.data?.pages.flatMap(page => page.items) ?? [];
+  const seenCommentIds = new Set<string>();
+  const comments = rawComments.filter(comment => {
+    if (seenCommentIds.has(comment.id)) return false;
+    seenCommentIds.add(comment.id);
+    return true;
+  });
 
   return (
     <section aria-labelledby="comments-heading" className="surface p-4 sm:p-5">

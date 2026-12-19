@@ -27,7 +27,13 @@ export function FeedPage() {
     ?.focusComposer;
 
   const feedQuery = useFeedPosts(sort, query);
-  const posts = feedQuery.data?.pages.flatMap(page => page.items) ?? [];
+  const rawPosts = feedQuery.data?.pages.flatMap(page => page.items) ?? [];
+  const seenPostIds = new Set<string>();
+  const posts = rawPosts.filter(post => {
+    if (seenPostIds.has(post.id)) return false;
+    seenPostIds.add(post.id);
+    return true;
+  });
 
   useEffect(() => {
     if (focusToken && titleInputRef.current) {

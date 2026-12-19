@@ -75,4 +75,31 @@ describe('apiClient', () => {
     expect(err.message).toBe('firstName is required, bio is too long');
     expect(err.details).toEqual(['firstName is required', 'bio is too long']);
   });
+
+  it('sets a default request timeout and sanitizes HTML error responses', () => {
+    const client = createApiClient({ baseURL: '/api' });
+    expect(client.defaults.timeout).toBe(15_000);
+
+    const config = {
+      headers: new AxiosHeaders(),
+    } as InternalAxiosRequestConfig;
+
+    const htmlErr = new AxiosError(
+      'Request failed with status code 502',
+      'ERR_BAD_RESPONSE',
+      config,
+      null,
+      {
+        status: 502,
+        statusText: 'Bad Gateway',
+        headers: {},
+        config,
+        data: '<html><body><h1>502 Bad Gateway</h1></body></html>',
+      },
+    );
+
+    const normalized = normalizeAxiosError(htmlErr);
+    expect(normalized.statusCode).toBe(502);
+    expect(normalized.message).toBe('Request failed with status code 502');
+  });
 });

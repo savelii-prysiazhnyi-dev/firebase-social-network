@@ -18,6 +18,12 @@ const firebaseConfig = {
     '1:000000000000:web:0000000000000000000000',
 };
 
+if (import.meta.env.PROD && firebaseConfig.projectId.startsWith('demo-')) {
+  throw new Error(
+    'Production build cannot use a demo-* Firebase projectId. Set VITE_FIREBASE_PROJECT_ID.',
+  );
+}
+
 export const firebaseApp = initializeApp(firebaseConfig);
 export const auth = getAuth(firebaseApp);
 export const storage = getStorage(firebaseApp);
@@ -28,8 +34,9 @@ const isLocalhost =
     window.location.hostname === '127.0.0.1');
 
 const shouldUseEmulators =
-  import.meta.env.VITE_USE_EMULATORS === 'true' ||
-  (isLocalhost && firebaseConfig.projectId.startsWith('demo-'));
+  import.meta.env.DEV &&
+  (import.meta.env.VITE_USE_EMULATORS === 'true' ||
+    (isLocalhost && firebaseConfig.projectId.startsWith('demo-')));
 
 if (shouldUseEmulators) {
   connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });

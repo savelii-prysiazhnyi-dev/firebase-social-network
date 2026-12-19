@@ -1,6 +1,5 @@
 import {
   type InfiniteData,
-  type QueryKey,
   useMutation,
   useQueryClient,
 } from '@tanstack/react-query';
@@ -16,13 +15,19 @@ import {
   resolveNextReaction,
 } from './lib/optimistic-reaction';
 
+const REACTIONS_MUTATION_KEY = ['reactions'] as const;
+
 interface ToggleReactionVars {
   post: Post;
   clicked: PostReactionType;
 }
 
 interface RollbackContext {
-  previousQueries: Array<[QueryKey, unknown]>;
+  postId: string;
+  previousState: Pick<
+    Post,
+    'myReaction' | 'likesCount' | 'dislikesCount' | 'hotScore'
+  >;
 }
 
 function isInfinitePostsData(
@@ -72,6 +77,7 @@ export function useTogglePostReaction() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    mutationKey: REACTIONS_MUTATION_KEY,
     mutationFn: async ({ post, clicked }: ToggleReactionVars) => {
       const next = resolveNextReaction(post.myReaction, clicked);
       if (next === null) {
@@ -92,9 +98,13 @@ export function useTogglePostReaction() {
     },
     onMutate: async ({ post, clicked }): Promise<RollbackContext> => {
       await queryClient.cancelQueries({ queryKey: POSTS_QUERY_KEY });
-      const previousQueries = queryClient.getQueriesData({
-        queryKey: POSTS_QUERY_KEY,
-      });
+
+      const previousState: RollbackContext['previousState'] = {
+        myReaction: post.myReaction,
+        likesCount: post.likesCount,
+        dislikesCount: post.dislikesCount,
+        hotScore: post.hotScore,
+      };
 
       const nextReaction = resolveNextReaction(post.myReaction, clicked);
       queryClient.setQueriesData({ queryKey: POSTS_QUERY_KEY }, data =>
@@ -103,13 +113,16 @@ export function useTogglePostReaction() {
         ),
       );
 
-      return { previousQueries };
+      return { postId: post.id, previousState };
     },
     onError: (_err, _vars, context) => {
       if (!context) return;
-      for (const [key, snapshot] of context.previousQueries) {
-        queryClient.setQueryData(key, snapshot);
-      }
+      queryClient.setQueriesData({ queryKey: POSTS_QUERY_KEY }, data =>
+        updateCachedPosts(data, context.postId, item => ({
+          ...item,
+          ...context.previousState,
+        })),
+      );
     },
     onSuccess: result => {
       if (
@@ -130,7 +143,11 @@ export function useTogglePostReaction() {
       }
     },
     onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: POSTS_QUERY_KEY });
+      if (
+        queryClient.isMutating({ mutationKey: REACTIONS_MUTATION_KEY }) <= 1
+      ) {
+        void queryClient.invalidateQueries({ queryKey: POSTS_QUERY_KEY });
+      }
     },
   });
 }
