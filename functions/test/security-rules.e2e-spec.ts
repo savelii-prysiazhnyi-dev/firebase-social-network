@@ -185,6 +185,28 @@ describe('Firebase Security Rules (e2e)', () => {
     });
     expect(badPostIdRes.status).toBe(403);
 
+    // 5b. Invalid filename / non-image extension denied
+    const badExtRes = await upload(
+      `posts/${verifiedUid}/post-rules-1234/payload.html`,
+      {
+        token: verifiedToken,
+        contentType: 'image/png',
+        body: tinyPng,
+      },
+    );
+    expect(badExtRes.status).toBe(403);
+
+    // 5c. Oversized (> 5 MB) upload denied
+    const oversizedRes = await upload(
+      `posts/${verifiedUid}/post-rules-1234/too-big.png`,
+      {
+        token: verifiedToken,
+        contentType: 'image/png',
+        body: Buffer.alloc(5 * 1024 * 1024 + 1, 1),
+      },
+    );
+    expect(oversizedRes.status).toBe(403);
+
     // 6. Valid verified owner upload succeeds
     const okRes = await upload(validPath, {
       token: verifiedToken,
@@ -193,6 +215,12 @@ describe('Firebase Security Rules (e2e)', () => {
     });
     expect(okRes.status).toBe(200);
     uploadedPaths.push(validPath);
+
+    // 6b. Public bucket listing is denied (allow list: if false)
+    const listRes = await fetch(
+      `http://${storageHost}/v0/b/${encodeURIComponent(bucketName)}/o?prefix=${encodeURIComponent(`posts/${verifiedUid}/`)}`,
+    );
+    expect(listRes.status).toBe(403);
 
     // 7. Client-side delete is denied (Admin SDK handles deletes)
     const deleteRes = await fetch(

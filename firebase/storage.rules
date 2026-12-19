@@ -11,7 +11,7 @@ service firebase.storage {
     function isValidFileName(fileName) {
       return fileName.size() > 0
         && fileName.size() <= 128
-        && fileName.matches('^[a-zA-Z0-9._-]+$');
+        && fileName.matches('^[a-zA-Z0-9_-]{1,120}\\.(jpg|jpeg|png|webp|gif)$');
     }
 
     function isValidPostId(postId) {
@@ -23,11 +23,12 @@ service firebase.storage {
         && request.resource.size > 0
         && request.resource.size <= 5 * 1024 * 1024
         && request.resource.contentType != null
-        && request.resource.contentType.matches('image/(jpeg|png|webp|gif)');
+        && request.resource.contentType.matches('^image/(jpeg|png|webp|gif)$');
     }
 
     match /avatars/{uid}/{fileName} {
-      allow read: if true;
+      allow get: if true;
+      allow list: if false;
       allow create: if isVerifiedOwner(uid)
         && isValidFileName(fileName)
         && isValidImageUpload();
@@ -35,7 +36,8 @@ service firebase.storage {
     }
 
     match /posts/{uid}/{postId}/{fileName} {
-      allow read: if true;
+      allow get: if true;
+      allow list: if false;
       allow create: if isVerifiedOwner(uid)
         && isValidPostId(postId)
         && isValidFileName(fileName)
