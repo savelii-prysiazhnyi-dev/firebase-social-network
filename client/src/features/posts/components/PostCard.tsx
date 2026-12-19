@@ -3,8 +3,9 @@ import { Link } from 'react-router-dom';
 import { Avatar } from '../../../components/ui/Avatar';
 import { Icon } from '../../../components/ui/Icon';
 import { useAuth } from '../../auth/hooks';
+import { useTogglePostReaction } from '../../reactions/hooks';
 import { formatRelativeTime } from '../lib/format-relative-time';
-import type { Post } from '../types';
+import type { Post, PostReactionType } from '../types';
 
 interface PostCardProps {
   post: Post;
@@ -19,13 +20,19 @@ export function PostCard({
   onEdit,
   onDelete,
 }: PostCardProps) {
-  const { firebaseUser } = useAuth();
+  const { firebaseUser, requireVerifiedAuth } = useAuth();
+  const toggleReaction = useTogglePostReaction();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
   const isOwner = firebaseUser?.uid === post.authorId;
   const isEdited =
     Date.parse(post.updatedAt) - Date.parse(post.createdAt) > 1000;
+
+  const handleReact = (clicked: PostReactionType) => {
+    if (!requireVerifiedAuth('Sign in to react to posts')) return;
+    toggleReaction.mutate({ post, clicked });
+  };
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -170,20 +177,42 @@ export function PostCard({
         )}
 
         <div className="mt-4 flex items-center gap-1.5 border-t border-border-subtle pt-3">
-          <span
-            title="Likes"
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-text-muted"
+          <button
+            type="button"
+            aria-pressed={post.myReaction === 'like'}
+            aria-label={
+              post.myReaction === 'like'
+                ? `Remove like (${post.likesCount})`
+                : `Like post (${post.likesCount})`
+            }
+            onClick={() => handleReact('like')}
+            className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-colors ${
+              post.myReaction === 'like'
+                ? 'bg-accent-primary-soft text-accent-primary'
+                : 'text-text-muted hover:bg-bg-hover hover:text-text-primary'
+            }`}
           >
             <Icon name="thumbsUp" size={14} />
             <span>{post.likesCount}</span>
-          </span>
-          <span
-            title="Dislikes"
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-text-muted"
+          </button>
+          <button
+            type="button"
+            aria-pressed={post.myReaction === 'dislike'}
+            aria-label={
+              post.myReaction === 'dislike'
+                ? `Remove dislike (${post.dislikesCount})`
+                : `Dislike post (${post.dislikesCount})`
+            }
+            onClick={() => handleReact('dislike')}
+            className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-colors ${
+              post.myReaction === 'dislike'
+                ? 'bg-reaction-dislike-soft text-reaction-dislike'
+                : 'text-text-muted hover:bg-bg-hover hover:text-text-primary'
+            }`}
           >
             <Icon name="thumbsDown" size={14} />
             <span>{post.dislikesCount}</span>
-          </span>
+          </button>
           <Link
             to={`/posts/${post.id}`}
             aria-label={`${post.commentsCount} comments`}
