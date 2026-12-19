@@ -5,6 +5,7 @@ import { EmptyState } from '../../../components/ui/EmptyState';
 import { Icon } from '../../../components/ui/Icon';
 import { Spinner } from '../../../components/ui/Spinner';
 import { ApiError } from '../../../lib/api';
+import { CommentsSection } from '../../comments/components/CommentsSection';
 import { DeletePostModal } from '../components/DeletePostModal';
 import { EditPostModal } from '../components/EditPostModal';
 import { PostCard } from '../components/PostCard';
@@ -69,12 +70,7 @@ export function PostDetailPage() {
         onDelete={setDeletingPost}
       />
 
-      <section aria-labelledby="comments-heading" className="surface p-5">
-        <h2 id="comments-heading" className="text-sm font-semibold">
-          Comments ({post.commentsCount})
-        </h2>
-        <p className="mt-1.5 text-[13px] text-text-muted">No comments yet.</p>
-      </section>
+      <CommentsSection postId={post.id} commentsCount={post.commentsCount} />
 
       <EditPostModal post={editingPost} onClose={() => setEditingPost(null)} />
       <DeletePostModal
