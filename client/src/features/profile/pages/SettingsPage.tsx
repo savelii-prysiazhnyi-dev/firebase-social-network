@@ -18,17 +18,11 @@ import { Avatar } from '../../../components/ui/Avatar';
 import { Button } from '../../../components/ui/Button';
 import { Icon } from '../../../components/ui/Icon';
 import { Modal } from '../../../components/ui/Modal';
-import { SegmentedControl } from '../../../components/ui/SegmentedControl';
 import {
   PasswordField,
   TextAreaField,
   TextField,
 } from '../../../components/ui/TextField';
-import {
-  type AccentPreset,
-  getStoredAccentPreset,
-  setAccentPreset,
-} from '../../../lib/accent-preset';
 import { auth } from '../../../lib/firebase';
 import { deleteMyAccount } from '../../auth/api';
 import { useAuth } from '../../auth/hooks';
@@ -41,11 +35,6 @@ import {
   type EditProfileFormValues,
   editProfileSchema,
 } from '../schemas';
-
-const ACCENT_OPTIONS = [
-  { value: 'semantic', label: 'Semantic' },
-  { value: 'monochrome', label: 'Monochrome' },
-] as const;
 
 function Section({
   title,
@@ -80,8 +69,6 @@ export function SettingsPage() {
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [profileNotice, setProfileNotice] = useState<string | null>(null);
   const [profileError, setProfileError] = useState<string | null>(null);
-
-  const [accent, setAccent] = useState<AccentPreset>(getStoredAccentPreset);
 
   const [passwordBusy, setPasswordBusy] = useState(false);
   const [passwordNotice, setPasswordNotice] = useState<string | null>(null);
@@ -340,21 +327,6 @@ export function SettingsPage() {
           </form>
         </Section>
       )}
-
-      <Section
-        title="Dislike colour"
-        description="Preview how the dislike reaction will look."
-      >
-        <SegmentedControl
-          ariaLabel="Dislike colour"
-          options={ACCENT_OPTIONS}
-          value={accent}
-          onChange={next => {
-            setAccent(next);
-            setAccentPreset(next);
-          }}
-        />
-      </Section>
 
       <Section
         title="Account"

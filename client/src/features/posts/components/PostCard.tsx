@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Avatar } from '../../../components/ui/Avatar';
 import { Icon } from '../../../components/ui/Icon';
@@ -23,16 +23,45 @@ export function PostCard({
   const { firebaseUser, requireVerifiedAuth } = useAuth();
   const toggleReaction = useTogglePostReaction();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [isTruncated, setIsTruncated] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const titleRef = useRef<HTMLHeadingElement | null>(null);
+  const bodyRef = useRef<HTMLParagraphElement | null>(null);
 
   const isOwner = firebaseUser?.uid === post.authorId;
   const isEdited =
     Date.parse(post.updatedAt) - Date.parse(post.createdAt) > 1000;
+  const shouldClamp = !detailView && !expanded;
 
   const handleReact = (clicked: PostReactionType) => {
     if (!requireVerifiedAuth('Sign in to react to posts')) return;
     toggleReaction.mutate({ post, clicked });
   };
+
+  useLayoutEffect(() => {
+    if (detailView || expanded) return;
+
+    const measure = () => {
+      const titleEl = titleRef.current;
+      const bodyEl = bodyRef.current;
+      const titleOverflow = titleEl
+        ? titleEl.scrollHeight > titleEl.clientHeight + 1
+        : false;
+      const bodyOverflow = bodyEl
+        ? bodyEl.scrollHeight > bodyEl.clientHeight + 1
+        : false;
+      setIsTruncated(titleOverflow || bodyOverflow);
+    };
+
+    measure();
+
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    if (titleRef.current) observer.observe(titleRef.current);
+    if (bodyRef.current) observer.observe(bodyRef.current);
+    return () => observer.disconnect();
+  }, [detailView, expanded, post.title, post.text]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -55,13 +84,19 @@ export function PostCard({
   const bodyContent = (
     <>
       <h2
-        className={`font-semibold text-text-primary ${
+        ref={titleRef}
+        className={`break-words font-semibold text-text-primary ${
           detailView ? 'text-lg leading-snug' : 'text-[15px] leading-snug'
-        }`}
+        } ${shouldClamp ? 'line-clamp-2' : ''}`}
       >
         {post.title}
       </h2>
-      <p className="mt-1.5 text-sm leading-relaxed break-words whitespace-pre-wrap text-text-secondary">
+      <p
+        ref={bodyRef}
+        className={`mt-1.5 text-sm leading-relaxed break-words whitespace-pre-wrap text-text-secondary ${
+          shouldClamp ? 'line-clamp-4' : ''
+        }`}
+      >
         {post.text}
       </p>
     </>
@@ -168,12 +203,23 @@ export function PostCard({
         {detailView ? (
           <div>{bodyContent}</div>
         ) : (
-          <Link
-            to={`/posts/${post.id}`}
-            className="block rounded-lg transition-opacity hover:opacity-90"
-          >
-            {bodyContent}
-          </Link>
+          <>
+            <Link
+              to={`/posts/${post.id}`}
+              className="block rounded-lg transition-opacity hover:opacity-90"
+            >
+              {bodyContent}
+            </Link>
+            {(isTruncated || expanded) && (
+              <button
+                type="button"
+                onClick={() => setExpanded(prev => !prev)}
+                className="mt-1.5 text-xs font-medium text-accent-primary transition-colors hover:text-accent-primary-hover"
+              >
+                {expanded ? 'Show less' : 'Read more'}
+              </button>
+            )}
+          </>
         )}
 
         <div className="mt-4 flex items-center gap-1.5 border-t border-border-subtle pt-3">
