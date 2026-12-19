@@ -72,6 +72,7 @@ describe('FirebaseAuthGuard', () => {
     };
 
     await expect(guard.canActivate(createContext(req))).resolves.toBe(true);
+    expect(verifyIdToken).toHaveBeenCalledWith('valid-token');
     expect(req.user).toEqual({
       uid: 'u1',
       email: 'alice@example.com',
@@ -165,6 +166,7 @@ describe('FirebaseAuthGuard', () => {
     };
 
     await expect(guard.canActivate(createContext(req))).resolves.toBe(true);
+    expect(verifyIdToken).toHaveBeenCalledWith('verified-token', true);
     expect(req.user).toEqual({
       uid: 'u3',
       email: 'bob@example.com',

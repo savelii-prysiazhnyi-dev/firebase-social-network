@@ -172,10 +172,140 @@ describe('Users endpoints (e2e)', () => {
     // Public profile now returns 404
     await request(server).get(`/api/users/${verifiedUid}`).expect(404);
 
+    // Deleted user's previously issued JWT is immediately rejected (checkRevoked)
+    await request(server)
+      .get('/api/users/me')
+      .set('Authorization', `Bearer ${verifiedToken}`)
+      .expect(401);
+
     // Unverified user can also delete their own account (@AllowUnverified)
     await request(server)
       .delete('/api/users/me')
       .set('Authorization', `Bearer ${unverifiedToken}`)
       .expect(204);
+  });
+
+  it('updates counters and preserves reply threads on other users posts when deleting an account', async () => {
+    const server = ctx.app.getHttpServer();
+    const suffix = `${Date.now().toString(36)}-cascade`;
+    const password = 'Password123!';
+
+    const ownerEmail = `owner-${suffix}@example.com`;
+    const actorEmail = `actor-${suffix}@example.com`;
+
+    const owner = await ctx.firebase.auth.createUser({
+      email: ownerEmail,
+      password,
+      emailVerified: true,
+      displayName: 'Post Owner',
+    });
+    const actor = await ctx.firebase.auth.createUser({
+      email: actorEmail,
+      password,
+      emailVerified: true,
+      displayName: 'Deleting Actor',
+    });
+
+    const ownerToken = await signInWithEmulator(ownerEmail, password);
+    const actorToken = await signInWithEmulator(actorEmail, password);
+
+    try {
+      await request(server)
+        .post('/api/users/sync')
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .send({})
+        .expect(200);
+      await request(server)
+        .post('/api/users/sync')
+        .set('Authorization', `Bearer ${actorToken}`)
+        .send({})
+        .expect(200);
+
+      // Owner creates a post
+      const postRes = await request(server)
+        .post('/api/posts')
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .send({ title: 'Owner Post', text: 'Body text' })
+        .expect(201);
+      const postId = (postRes.body as { id: string }).id;
+
+      // Actor likes the post, posts a leaf comment, and posts a parent comment
+      await request(server)
+        .put(`/api/posts/${postId}/reaction`)
+        .set('Authorization', `Bearer ${actorToken}`)
+        .send({ type: 'like' })
+        .expect(200);
+
+      await request(server)
+        .post(`/api/posts/${postId}/comments`)
+        .set('Authorization', `Bearer ${actorToken}`)
+        .send({ text: 'Leaf comment to hard-delete' })
+        .expect(201);
+
+      const parentCommentRes = await request(server)
+        .post(`/api/posts/${postId}/comments`)
+        .set('Authorization', `Bearer ${actorToken}`)
+        .send({ text: 'Parent comment with reply' })
+        .expect(201);
+      const parentCommentId = (parentCommentRes.body as { id: string }).id;
+
+      // Owner replies to actor's parent comment
+      await request(server)
+        .post(`/api/posts/${postId}/comments`)
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .send({ text: 'Owner reply', parentCommentId })
+        .expect(201);
+
+      // Actor deletes their account
+      await request(server)
+        .delete('/api/users/me')
+        .set('Authorization', `Bearer ${actorToken}`)
+        .expect(204);
+
+      // Verify post counters were decremented (like: 1->0, comments: 3->2 because leaf hard-deleted & parent soft-deleted)
+      const afterPostRes = await request(server)
+        .get(`/api/posts/${postId}`)
+        .expect(200);
+      const afterPost = afterPostRes.body as {
+        likesCount: number;
+        commentsCount: number;
+      };
+      expect(afterPost.likesCount).toBe(0);
+      expect(afterPost.commentsCount).toBe(2);
+
+      // Verify parent comment was soft-deleted so owner's reply is not orphaned
+      const commentsRes = await request(server)
+        .get(`/api/posts/${postId}/comments`)
+        .expect(200);
+      const comments = (
+        commentsRes.body as {
+          items: Array<{ id: string; isDeleted: boolean; text: string }>;
+        }
+      ).items;
+      expect(comments).toHaveLength(1);
+      expect(comments[0]).toMatchObject({
+        id: parentCommentId,
+        isDeleted: true,
+        text: '[deleted]',
+      });
+
+      await request(server)
+        .delete(`/api/posts/${postId}`)
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .expect(204);
+    } finally {
+      for (const uid of [owner.uid, actor.uid]) {
+        try {
+          await ctx.firebase.auth.deleteUser(uid);
+        } catch {
+          // Ignore
+        }
+      }
+      await ctx.firebase.firestore
+        .collection('users')
+        .doc(owner.uid)
+        .delete()
+        .catch(() => undefined);
+    }
   });
 });

@@ -49,7 +49,7 @@ export class FirebaseAuthGuard implements CanActivate {
 
     let decoded: DecodedIdToken;
     try {
-      decoded = await this.firebase.auth.verifyIdToken(token);
+      decoded = await this.firebase.auth.verifyIdToken(token, true);
     } catch {
       throw new UnauthorizedException(
         'Invalid or expired authentication token',
