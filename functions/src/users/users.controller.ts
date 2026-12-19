@@ -13,6 +13,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AllowUnverified } from '../common/decorators/allow-unverified.decorator.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import { Public } from '../common/decorators/public.decorator.js';
+import { DocumentIdPipe } from '../common/pipes/document-id.pipe.js';
 import type { AuthenticatedUser } from '../common/types/authenticated-user.type.js';
 import {
   type PublicUserProfileResponse,
@@ -64,7 +65,7 @@ export class UsersController {
   @Get(':uid')
   @Public()
   getPublicProfile(
-    @Param('uid') uid: string,
+    @Param('uid', DocumentIdPipe) uid: string,
   ): Promise<PublicUserProfileResponse> {
     return this.usersService.getPublicProfile(uid);
   }

@@ -50,4 +50,24 @@ describe('Health endpoints (e2e)', () => {
     expect(body.requestId).toBeTruthy();
     expect(body.timestamp).toBeTruthy();
   });
+
+  it('replaces invalid X-Request-Id headers and rejects path-traversal IDs and tampered cursors with 400', async () => {
+    const reqIdRes = await request(ctx.app.getHttpServer())
+      .get('/api/health')
+      .set('X-Request-Id', 'bad id with spaces')
+      .expect(200);
+    expect(reqIdRes.headers['x-request-id']).not.toBe('bad id with spaces');
+
+    await request(ctx.app.getHttpServer())
+      .get('/api/posts/post1%2Fcomments%2Fcomment1')
+      .expect(400);
+
+    const badCursor = Buffer.from(
+      JSON.stringify({ mode: 'latest', createdAtMs: 1e20, id: 'a/b' }),
+      'utf8',
+    ).toString('base64url');
+    await request(ctx.app.getHttpServer())
+      .get(`/api/posts?sort=latest&cursor=${badCursor}`)
+      .expect(400);
+  });
 });

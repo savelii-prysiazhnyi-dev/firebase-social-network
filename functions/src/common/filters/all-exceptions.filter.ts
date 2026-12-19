@@ -19,10 +19,14 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const request = ctx.getRequest<RequestWithId>();
     const response = ctx.getResponse<Response>();
 
+    if (response.headersSent) {
+      return;
+    }
+
     const requestId =
       request.id ?? response.getHeader('X-Request-Id')?.toString() ?? null;
 
-    let statusCode = HttpStatus.INTERNAL_SERVER_ERROR;
+    let statusCode: number = HttpStatus.INTERNAL_SERVER_ERROR;
     let error = 'Internal Server Error';
     let message: string | string[] = 'Internal server error';
 
@@ -30,7 +34,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
       statusCode = exception.getStatus();
       const body = exception.getResponse();
 
-      if (typeof body === 'string') {
+      if (statusCode >= 500) {
+        error = HttpStatus[statusCode] ?? 'Internal Server Error';
+        message = 'Internal server error';
+      } else if (typeof body === 'string') {
         message = body;
         error = HttpStatus[statusCode] ?? 'Error';
       } else if (typeof body === 'object' && body !== null) {
@@ -54,14 +61,14 @@ export class AllExceptionsFilter implements ExceptionFilter {
         message = firebaseMapped.message;
       } else {
         this.logger.error(
-          JSON.stringify({
+          {
             msg: 'Unhandled exception',
             requestId,
             error:
               exception instanceof Error
                 ? exception.message
                 : String(exception),
-          }),
+          },
           exception instanceof Error ? exception.stack : undefined,
         );
       }

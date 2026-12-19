@@ -13,6 +13,7 @@ import {
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import { Public } from '../common/decorators/public.decorator.js';
+import { DocumentIdPipe } from '../common/pipes/document-id.pipe.js';
 import type { AuthenticatedUser } from '../common/types/authenticated-user.type.js';
 import {
   type CreatePostInput,
@@ -63,7 +64,7 @@ export class PostsController {
   @Get(':id')
   @Public()
   getPost(
-    @Param('id') id: string,
+    @Param('id', DocumentIdPipe) id: string,
     @CurrentUser({ optional: true }) user: AuthenticatedUser | undefined,
   ): Promise<PostResponse> {
     return this.postsService.getPostById(id, user);
@@ -72,7 +73,7 @@ export class PostsController {
   @Patch(':id')
   updatePost(
     @CurrentUser() user: AuthenticatedUser,
-    @Param('id') id: string,
+    @Param('id', DocumentIdPipe) id: string,
     @Body({ schema: updatePostSchema }) body: UpdatePostInput,
   ): Promise<PostResponse> {
     return this.postsService.updatePost(user, id, body);
@@ -82,7 +83,7 @@ export class PostsController {
   @HttpCode(HttpStatus.NO_CONTENT)
   deletePost(
     @CurrentUser() user: AuthenticatedUser,
-    @Param('id') id: string,
+    @Param('id', DocumentIdPipe) id: string,
   ): Promise<void> {
     return this.postsService.deletePost(user, id);
   }

@@ -2,6 +2,7 @@ import { Controller, Get, Param, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import { Public } from '../common/decorators/public.decorator.js';
+import { DocumentIdPipe } from '../common/pipes/document-id.pipe.js';
 import type { AuthenticatedUser } from '../common/types/authenticated-user.type.js';
 import {
   type ListUserPostsQuery,
@@ -19,7 +20,7 @@ export class UserPostsController {
   @Get(':uid/posts')
   @Public()
   listUserPosts(
-    @Param('uid') uid: string,
+    @Param('uid', DocumentIdPipe) uid: string,
     @Query({ schema: listUserPostsQuerySchema }) query: ListUserPostsQuery,
     @CurrentUser({ optional: true }) user: AuthenticatedUser | undefined,
   ): Promise<PaginatedPostsResponse> {

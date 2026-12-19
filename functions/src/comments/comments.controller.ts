@@ -13,6 +13,7 @@ import {
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import { Public } from '../common/decorators/public.decorator.js';
+import { DocumentIdPipe } from '../common/pipes/document-id.pipe.js';
 import type { AuthenticatedUser } from '../common/types/authenticated-user.type.js';
 import { CommentsService } from './comments.service.js';
 import {
@@ -35,7 +36,7 @@ export class CommentsController {
   @Get()
   @Public()
   listComments(
-    @Param('postId') postId: string,
+    @Param('postId', DocumentIdPipe) postId: string,
     @Query({ schema: listCommentsQuerySchema }) query: ListCommentsQuery,
   ): Promise<PaginatedCommentsResponse> {
     return this.commentsService.listComments(postId, query);
@@ -45,7 +46,7 @@ export class CommentsController {
   @HttpCode(HttpStatus.CREATED)
   createComment(
     @CurrentUser() user: AuthenticatedUser,
-    @Param('postId') postId: string,
+    @Param('postId', DocumentIdPipe) postId: string,
     @Body({ schema: createCommentSchema }) body: CreateCommentInput,
   ): Promise<CommentResponse> {
     return this.commentsService.createComment(user, postId, body);
@@ -54,8 +55,8 @@ export class CommentsController {
   @Patch(':commentId')
   updateComment(
     @CurrentUser() user: AuthenticatedUser,
-    @Param('postId') postId: string,
-    @Param('commentId') commentId: string,
+    @Param('postId', DocumentIdPipe) postId: string,
+    @Param('commentId', DocumentIdPipe) commentId: string,
     @Body({ schema: updateCommentSchema }) body: UpdateCommentInput,
   ): Promise<CommentResponse> {
     return this.commentsService.updateComment(user, postId, commentId, body);
@@ -65,8 +66,8 @@ export class CommentsController {
   @HttpCode(HttpStatus.NO_CONTENT)
   deleteComment(
     @CurrentUser() user: AuthenticatedUser,
-    @Param('postId') postId: string,
-    @Param('commentId') commentId: string,
+    @Param('postId', DocumentIdPipe) postId: string,
+    @Param('commentId', DocumentIdPipe) commentId: string,
   ): Promise<void> {
     return this.commentsService.deleteComment(user, postId, commentId);
   }

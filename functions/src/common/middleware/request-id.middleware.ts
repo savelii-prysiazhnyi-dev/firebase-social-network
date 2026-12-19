@@ -3,6 +3,8 @@ import * as crypto from 'node:crypto';
 
 export type RequestWithId = Request & { id?: string };
 
+const REQUEST_ID_REGEX = /^[a-zA-Z0-9._-]{1,64}$/;
+
 export function requestIdMiddleware(
   req: RequestWithId,
   res: Response,
@@ -10,7 +12,7 @@ export function requestIdMiddleware(
 ): void {
   const header = req.headers['x-request-id'];
   const id =
-    typeof header === 'string' && header.length > 0 && header.length <= 128
+    typeof header === 'string' && REQUEST_ID_REGEX.test(header)
       ? header
       : crypto.randomUUID();
   req.id = id;

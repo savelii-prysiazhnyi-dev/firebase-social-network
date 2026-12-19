@@ -4,6 +4,7 @@ import {
   FieldPath,
   Timestamp,
 } from 'firebase-admin/firestore';
+import { isValidDocumentId } from '../common/pipes/document-id.pipe.js';
 import { FirebaseAdminService } from '../firebase/firebase-admin.service.js';
 import type {
   PostAuthorSummary,
@@ -371,8 +372,7 @@ export class PostsRepository {
         expectedMode === 'hot' &&
         typeof parsed.hotScore === 'number' &&
         Number.isFinite(parsed.hotScore) &&
-        typeof parsed.id === 'string' &&
-        parsed.id.length > 0
+        isValidDocumentId(parsed.id)
       ) {
         return { mode: 'hot', hotScore: parsed.hotScore, id: parsed.id };
       }
@@ -381,10 +381,12 @@ export class PostsRepository {
         parsed.mode === 'latest' &&
         expectedMode === 'latest' &&
         typeof parsed.createdAtMs === 'number' &&
-        Number.isFinite(parsed.createdAtMs) &&
-        typeof parsed.id === 'string' &&
-        parsed.id.length > 0
+        Number.isSafeInteger(parsed.createdAtMs) &&
+        parsed.createdAtMs >= 0 &&
+        parsed.createdAtMs <= 253_402_300_799_999 &&
+        isValidDocumentId(parsed.id)
       ) {
+        Timestamp.fromMillis(parsed.createdAtMs);
         return {
           mode: 'latest',
           createdAtMs: parsed.createdAtMs,

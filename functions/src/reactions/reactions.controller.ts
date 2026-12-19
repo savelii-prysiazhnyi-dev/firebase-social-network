@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
+import { DocumentIdPipe } from '../common/pipes/document-id.pipe.js';
 import type { AuthenticatedUser } from '../common/types/authenticated-user.type.js';
 import {
   type ReactionMutationResponse,
@@ -27,7 +28,7 @@ export class ReactionsController {
   @HttpCode(HttpStatus.OK)
   setReaction(
     @CurrentUser() user: AuthenticatedUser,
-    @Param('id') id: string,
+    @Param('id', DocumentIdPipe) id: string,
     @Body({ schema: setReactionSchema }) body: SetReactionInput,
   ): Promise<ReactionMutationResponse> {
     return this.reactionsService.setReaction(user, id, body);
@@ -37,7 +38,7 @@ export class ReactionsController {
   @HttpCode(HttpStatus.NO_CONTENT)
   removeReaction(
     @CurrentUser() user: AuthenticatedUser,
-    @Param('id') id: string,
+    @Param('id', DocumentIdPipe) id: string,
   ): Promise<void> {
     return this.reactionsService.removeReaction(user, id);
   }

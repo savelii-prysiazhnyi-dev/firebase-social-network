@@ -30,8 +30,8 @@ export function buildSearchTokens(title: string, text: string): string[] {
     }
     tokens.add(word);
 
-    const maxPrefix = Math.min(word.length, MAX_PREFIX_LENGTH);
-    for (let len = MIN_TOKEN_LENGTH; len < maxPrefix; len += 1) {
+    const maxPrefix = Math.min(word.length - 1, MAX_PREFIX_LENGTH);
+    for (let len = MIN_TOKEN_LENGTH; len <= maxPrefix; len += 1) {
       if (tokens.size >= MAX_SEARCH_TOKENS) {
         break;
       }

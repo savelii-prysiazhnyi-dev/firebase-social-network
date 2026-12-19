@@ -32,7 +32,10 @@ function ensureInitialized(): Promise<void> {
       );
       configureApp(app);
       await app.init();
-    })();
+    })().catch((err: unknown) => {
+      initPromise = undefined;
+      throw err;
+    });
   }
   return initPromise;
 }

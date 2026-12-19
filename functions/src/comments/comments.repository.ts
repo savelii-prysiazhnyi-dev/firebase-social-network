@@ -9,6 +9,7 @@ import {
   FieldPath,
   Timestamp,
 } from 'firebase-admin/firestore';
+import { isValidDocumentId } from '../common/pipes/document-id.pipe.js';
 import { FirebaseAdminService } from '../firebase/firebase-admin.service.js';
 import type { PostAuthorSummary } from '../posts/dto/post.schemas.js';
 import { computeHotScore } from '../posts/utils/hot-score.util.js';
@@ -363,10 +364,12 @@ export class CommentsRepository {
       ) as Record<string, unknown>;
       if (
         typeof parsed.createdAtMs === 'number' &&
-        Number.isFinite(parsed.createdAtMs) &&
-        typeof parsed.id === 'string' &&
-        parsed.id.length > 0
+        Number.isSafeInteger(parsed.createdAtMs) &&
+        parsed.createdAtMs >= 0 &&
+        parsed.createdAtMs <= 253_402_300_799_999 &&
+        isValidDocumentId(parsed.id)
       ) {
+        Timestamp.fromMillis(parsed.createdAtMs);
         return { createdAtMs: parsed.createdAtMs, id: parsed.id };
       }
     } catch {
