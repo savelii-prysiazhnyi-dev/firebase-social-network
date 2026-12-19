@@ -1,5 +1,11 @@
-import type { ReactNode } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
+import {
+  Link,
+  NavLink,
+  useLocation,
+  useNavigate,
+  useSearchParams,
+} from 'react-router-dom';
 import { AuthModal } from '../../features/auth/components/AuthModal';
 import { useAuth } from '../../features/auth/hooks';
 import { Avatar } from '../ui/Avatar';
@@ -84,9 +90,26 @@ function MobileTab({
 export function AppLayout({ children }: AppLayoutProps) {
   const { firebaseUser, profile, isVerified, requireVerifiedAuth } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
+  const urlQuery = searchParams.get('q') ?? '';
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(Boolean(urlQuery));
+  const [mobileSearchInput, setMobileSearchInput] = useState(urlQuery);
   const signedIn = Boolean(firebaseUser && isVerified);
   const displayName =
     profile?.displayName || firebaseUser?.displayName || 'Account';
+
+  useEffect(() => {
+    setMobileSearchInput(urlQuery);
+    if (urlQuery) setMobileSearchOpen(true);
+  }, [urlQuery]);
+
+  const handleMobileSearchSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const trimmed = mobileSearchInput.trim();
+    const nextUrl = trimmed ? `/?q=${encodeURIComponent(trimmed)}` : '/';
+    void navigate(nextUrl, { replace: location.pathname === '/' });
+  };
 
   const handleNewPostClick = () => {
     if (!requireVerifiedAuth('Sign in to create a post')) return;
@@ -98,24 +121,69 @@ export function AppLayout({ children }: AppLayoutProps) {
       <Sidebar onNewPostClick={handleNewPostClick} />
 
       {/* Mobile top bar */}
-      <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-border-subtle bg-bg-canvas/85 px-4 backdrop-blur-md md:hidden">
-        <Link to="/" aria-label="Chirp home">
-          <Wordmark />
-        </Link>
-        {signedIn && firebaseUser ? (
-          <Link
-            to={`/users/${firebaseUser.uid}`}
-            aria-label="My profile"
-            className="rounded-full"
-          >
-            <Avatar
-              src={profile?.photoURL ?? firebaseUser.photoURL}
-              name={displayName}
-              size="sm"
-            />
+      <header className="sticky top-0 z-20 border-b border-border-subtle bg-bg-canvas/85 px-4 backdrop-blur-md md:hidden">
+        <div className="flex h-14 items-center justify-between gap-2">
+          <Link to="/" aria-label="Chirp home">
+            <Wordmark />
           </Link>
-        ) : (
-          <AuthActions compact />
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              aria-label="Toggle search"
+              aria-expanded={mobileSearchOpen}
+              onClick={() => setMobileSearchOpen(open => !open)}
+              className="flex h-9 w-9 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-bg-hover hover:text-text-primary"
+            >
+              <Icon name="search" size={17} />
+            </button>
+            {signedIn && firebaseUser ? (
+              <Link
+                to={`/users/${firebaseUser.uid}`}
+                aria-label="My profile"
+                className="rounded-full"
+              >
+                <Avatar
+                  src={profile?.photoURL ?? firebaseUser.photoURL}
+                  name={displayName}
+                  size="sm"
+                />
+              </Link>
+            ) : (
+              <AuthActions compact />
+            )}
+          </div>
+        </div>
+        {mobileSearchOpen && (
+          <form onSubmit={handleMobileSearchSubmit} className="pb-3">
+            <div className="relative">
+              <Icon
+                name="search"
+                size={15}
+                className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-text-muted"
+              />
+              <input
+                type="search"
+                aria-label="Search posts"
+                placeholder="Search posts..."
+                value={mobileSearchInput}
+                onChange={e => setMobileSearchInput(e.target.value)}
+                className="h-9 w-full rounded-lg border border-border-subtle bg-bg-surface pr-8 pl-9 text-sm text-text-primary placeholder:text-text-muted focus:border-accent-primary/60 focus:outline-none"
+              />
+              {mobileSearchInput && (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={() => {
+                    setMobileSearchInput('');
+                    void navigate('/', { replace: location.pathname === '/' });
+                  }}
+                  className="absolute top-1/2 right-2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded text-text-muted hover:text-text-primary"
+                >
+                  <Icon name="x" size={13} />
+                </button>
+              )}
+            </div>
+          </form>
         )}
       </header>
 

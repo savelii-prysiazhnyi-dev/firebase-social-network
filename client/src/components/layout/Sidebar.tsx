@@ -1,5 +1,13 @@
-import { Link, NavLink } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import {
+  Link,
+  NavLink,
+  useLocation,
+  useNavigate,
+  useSearchParams,
+} from 'react-router-dom';
 import { useAuth } from '../../features/auth/hooks';
+import { useDebounce } from '../../hooks/useDebounce';
 import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
 import { Icon, type IconName } from '../ui/Icon';
@@ -37,6 +45,25 @@ export function Sidebar({ onNewPostClick }: SidebarProps) {
   const displayName =
     profile?.displayName || firebaseUser?.displayName || 'Account';
 
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
+  const urlQuery = searchParams.get('q') ?? '';
+  const [searchInput, setSearchInput] = useState(urlQuery);
+  const debouncedSearch = useDebounce(searchInput, 250);
+
+  useEffect(() => {
+    setSearchInput(urlQuery);
+  }, [urlQuery]);
+
+  useEffect(() => {
+    const trimmed = debouncedSearch.trim();
+    if (trimmed === urlQuery) return;
+    if (!trimmed && location.pathname !== '/') return;
+    const nextUrl = trimmed ? `/?q=${encodeURIComponent(trimmed)}` : '/';
+    void navigate(nextUrl, { replace: location.pathname === '/' });
+  }, [debouncedSearch, urlQuery, location.pathname, navigate]);
+
   return (
     <aside
       aria-label="Primary"
@@ -58,12 +85,27 @@ export function Sidebar({ onNewPostClick }: SidebarProps) {
         />
         <input
           type="search"
-          disabled
           aria-label="Search posts"
-          title="Search is coming soon"
-          placeholder="Search"
-          className="h-9 w-full rounded-lg border border-border-subtle bg-bg-surface pr-3 pl-9 text-[13px] text-text-primary placeholder:text-text-muted disabled:cursor-not-allowed disabled:opacity-60"
+          placeholder="Search posts"
+          value={searchInput}
+          onChange={e => setSearchInput(e.target.value)}
+          className="h-9 w-full rounded-lg border border-border-subtle bg-bg-surface pr-8 pl-9 text-[13px] text-text-primary placeholder:text-text-muted transition-colors hover:border-border-strong focus:border-accent-primary/60 focus:ring-3 focus:ring-accent-primary/15 focus:outline-none"
         />
+        {searchInput && (
+          <button
+            type="button"
+            aria-label="Clear search"
+            onClick={() => {
+              setSearchInput('');
+              if (location.pathname === '/') {
+                void navigate('/', { replace: true });
+              }
+            }}
+            className="absolute top-1/2 right-2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded text-text-muted transition-colors hover:text-text-primary"
+          >
+            <Icon name="x" size={13} />
+          </button>
+        )}
       </div>
 
       <nav aria-label="Main" className="flex-1 space-y-0.5">

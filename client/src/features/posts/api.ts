@@ -11,6 +11,7 @@ export async function listPosts(params: {
   sort?: FeedSort;
   limit?: number;
   cursor?: string;
+  q?: string;
 }): Promise<PaginatedPostsResponse> {
   const { data } = await apiClient.get<PaginatedPostsResponse>('/posts', {
     params,

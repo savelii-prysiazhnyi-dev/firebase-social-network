@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
+import { Button } from '../../components/ui/Button';
+import { Icon } from '../../components/ui/Icon';
 import { SegmentedControl } from '../../components/ui/SegmentedControl';
 import { PostComposer } from '../posts/components/PostComposer';
 import { PostList } from '../posts/components/PostList';
@@ -19,10 +21,12 @@ export function FeedPage() {
   const [sort, setSort] = useState<FeedSort>('hot');
   const titleInputRef = useRef<HTMLInputElement | null>(null);
   const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const query = (searchParams.get('q') ?? '').trim();
   const focusToken = (location.state as FeedLocationState | null)
     ?.focusComposer;
 
-  const feedQuery = useFeedPosts(sort);
+  const feedQuery = useFeedPosts(sort, query);
   const posts = feedQuery.data?.pages.flatMap(page => page.items) ?? [];
 
   useEffect(() => {
@@ -35,10 +39,16 @@ export function FeedPage() {
     }
   }, [focusToken]);
 
+  const clearSearch = () => {
+    setSearchParams({}, { replace: true });
+  };
+
   return (
     <div>
       <div className="mb-4 flex items-center justify-between">
-        <h1 className="text-lg font-semibold">Feed</h1>
+        <h1 className="text-lg font-semibold">
+          {query ? 'Search results' : 'Feed'}
+        </h1>
         <SegmentedControl
           ariaLabel="Sort posts"
           options={SORT_OPTIONS}
@@ -47,7 +57,26 @@ export function FeedPage() {
         />
       </div>
 
-      <PostComposer titleInputRef={titleInputRef} />
+      {query ? (
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-border-subtle bg-bg-surface px-3.5 py-2.5 text-[13px]">
+          <span className="truncate text-text-secondary">
+            Showing posts matching{' '}
+            <span className="font-medium text-text-primary">
+              &ldquo;{query}&rdquo;
+            </span>
+          </span>
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={<Icon name="x" size={14} />}
+            onClick={clearSearch}
+          >
+            Clear
+          </Button>
+        </div>
+      ) : (
+        <PostComposer titleInputRef={titleInputRef} />
+      )}
 
       <section aria-label="Posts">
         <PostList
@@ -58,8 +87,17 @@ export function FeedPage() {
           isFetchingNextPage={feedQuery.isFetchingNextPage}
           onLoadMore={() => void feedQuery.fetchNextPage()}
           onRetry={() => void feedQuery.refetch()}
-          emptyTitle="No posts yet"
-          emptyDescription="When people start sharing, their posts will show up here."
+          emptyTitle={query ? 'No matching posts' : 'No posts yet'}
+          emptyDescription={
+            query
+              ? `Nothing matched "${query}". Try a different keyword or clear the search.`
+              : 'When people start sharing, their posts will show up here.'
+          }
+          emptyAction={
+            query ? (
+              <Button onClick={clearSearch}>Clear search</Button>
+            ) : undefined
+          }
         />
       </section>
     </div>

@@ -17,11 +17,17 @@ import type { CreatePostInput, FeedSort, UpdatePostInput } from './types';
 
 export const POSTS_QUERY_KEY = ['posts'] as const;
 
-export function useFeedPosts(sort: FeedSort, limit = 20) {
+export function useFeedPosts(sort: FeedSort, query = '', limit = 20) {
+  const normalizedQuery = query.trim();
   return useInfiniteQuery({
-    queryKey: ['posts', 'feed', sort, limit],
+    queryKey: ['posts', 'feed', sort, normalizedQuery, limit],
     queryFn: ({ pageParam }) =>
-      listPosts({ sort, limit, cursor: pageParam ?? undefined }),
+      listPosts({
+        sort,
+        limit,
+        cursor: pageParam ?? undefined,
+        q: normalizedQuery || undefined,
+      }),
     initialPageParam: null as string | null,
     getNextPageParam: lastPage => lastPage.nextCursor,
   });
