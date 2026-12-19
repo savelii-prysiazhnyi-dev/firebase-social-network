@@ -12,7 +12,7 @@ import type {
 import {
   extractQueryTokens,
   matchesAllQueryTokens,
-} from './search-tokens.util.js';
+} from './utils/search-tokens.util.js';
 
 const POSTS_COLLECTION = 'posts';
 const USERS_COLLECTION = 'users';

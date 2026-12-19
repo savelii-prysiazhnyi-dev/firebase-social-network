@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { type DocumentData, Timestamp } from 'firebase-admin/firestore';
 import { FirebaseAdminService } from '../firebase/firebase-admin.service.js';
 import type { PostReactionType } from '../posts/dto/post.schemas.js';
-import { computeHotScore } from '../posts/hot-score.util.js';
+import { computeHotScore } from '../posts/utils/hot-score.util.js';
 import type { ReactionMutationResponse } from './dto/reaction.schemas.js';
 
 const POSTS_COLLECTION = 'posts';

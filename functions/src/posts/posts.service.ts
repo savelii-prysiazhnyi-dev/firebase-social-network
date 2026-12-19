@@ -15,13 +15,13 @@ import type {
   PostResponse,
   UpdatePostInput,
 } from './dto/post.schemas.js';
-import { computeHotScore } from './hot-score.util.js';
+import { computeHotScore } from './utils/hot-score.util.js';
 import {
   type PostRecord,
   PostsRepository,
   type UpdatePostRecord,
 } from './posts.repository.js';
-import { buildSearchTokens } from './search-tokens.util.js';
+import { buildSearchTokens } from './utils/search-tokens.util.js';
 
 const POST_FILE_SEGMENT_REGEX = /^[a-zA-Z0-9._-]+$/;
 

@@ -11,7 +11,7 @@ import {
 } from 'firebase-admin/firestore';
 import { FirebaseAdminService } from '../firebase/firebase-admin.service.js';
 import type { PostAuthorSummary } from '../posts/dto/post.schemas.js';
-import { computeHotScore } from '../posts/hot-score.util.js';
+import { computeHotScore } from '../posts/utils/hot-score.util.js';
 
 const POSTS_COLLECTION = 'posts';
 const COMMENTS_SUBCOLLECTION = 'comments';
