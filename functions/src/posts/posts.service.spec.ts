@@ -1,0 +1,182 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AuthenticatedUser } from '../common/types/authenticated-user.type.js';
+import type { PostRecord, PostsRepository } from './posts.repository.js';
+import { PostsService } from './posts.service.js';
+
+function makeUser(
+  overrides: Partial<AuthenticatedUser> = {},
+): AuthenticatedUser {
+  return {
+    uid: 'uid-alice',
+    email: 'alice@example.com',
+    emailVerified: true,
+    displayName: 'Alice',
+    photoURL: null,
+    signInProvider: 'password',
+    ...overrides,
+  };
+}
+
+function makeRecord(overrides: Partial<PostRecord> = {}): PostRecord {
+  return {
+    id: 'post-12345678',
+    authorId: 'uid-alice',
+    title: 'Hello Chirp',
+    text: 'First post!',
+    photoURL: null,
+    photoStoragePath: null,
+    likesCount: 0,
+    dislikesCount: 0,
+    commentsCount: 0,
+    hotScore: 39000,
+    createdAtMs: 1_760_000_000_000,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    ...overrides,
+  };
+}
+
+describe('PostsService', () => {
+  let repo: {
+    generateId: ReturnType<typeof vi.fn>;
+    create: ReturnType<typeof vi.fn>;
+    findById: ReturnType<typeof vi.fn>;
+    update: ReturnType<typeof vi.fn>;
+    findFeed: ReturnType<typeof vi.fn>;
+    findByAuthor: ReturnType<typeof vi.fn>;
+    findAuthorsByUids: ReturnType<typeof vi.fn>;
+    deletePostCascade: ReturnType<typeof vi.fn>;
+    deleteStorageObject: ReturnType<typeof vi.fn>;
+  };
+  let service: PostsService;
+
+  beforeEach(() => {
+    repo = {
+      generateId: vi.fn().mockReturnValue('generated-post-id'),
+      create: vi.fn(),
+      findById: vi.fn(),
+      update: vi.fn(),
+      findFeed: vi.fn(),
+      findByAuthor: vi.fn(),
+      findAuthorsByUids: vi
+        .fn()
+        .mockResolvedValue(
+          new Map([
+            [
+              'uid-alice',
+              { uid: 'uid-alice', displayName: 'Alice', photoURL: null },
+            ],
+          ]),
+        ),
+      deletePostCascade: vi.fn().mockResolvedValue(undefined),
+      deleteStorageObject: vi.fn().mockResolvedValue(undefined),
+    };
+    service = new PostsService(repo as unknown as PostsRepository);
+  });
+
+  it('creates a post with valid photoStoragePath and hydrates author', async () => {
+    const record = makeRecord({
+      id: 'post-custom-1',
+      photoURL: 'https://example.com/photo.jpg',
+      photoStoragePath: 'posts/uid-alice/post-custom-1/pic.jpg',
+    });
+    repo.create.mockResolvedValue(record);
+
+    const res = await service.createPost(makeUser(), {
+      id: 'post-custom-1',
+      title: 'Hello Chirp',
+      text: 'First post!',
+      photoURL: 'https://example.com/photo.jpg',
+      photoStoragePath: 'posts/uid-alice/post-custom-1/pic.jpg',
+    });
+
+    expect(res.id).toBe('post-custom-1');
+    expect(res.author.displayName).toBe('Alice');
+    expect(res.myReaction).toBeNull();
+    expect(repo.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects cross-user or mismatched postId photoStoragePath on create', async () => {
+    await expect(
+      service.createPost(makeUser(), {
+        id: 'post-custom-1',
+        title: 'Bad path',
+        text: 'Trying another user path',
+        photoURL: 'https://example.com/photo.jpg',
+        photoStoragePath: 'posts/uid-bob/post-custom-1/pic.jpg',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    await expect(
+      service.createPost(makeUser(), {
+        id: 'post-custom-1',
+        title: 'Bad path',
+        text: 'Trying path traversal',
+        photoURL: 'https://example.com/photo.jpg',
+        photoStoragePath: 'posts/uid-alice/post-custom-1/../evil.jpg',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('forbids editing another user post', async () => {
+    repo.findById.mockResolvedValue(makeRecord({ authorId: 'uid-bob' }));
+
+    await expect(
+      service.updatePost(makeUser(), 'post-12345678', { title: 'Hacked' }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('deletes replaced storage photo on update', async () => {
+    const existing = makeRecord({
+      photoURL: 'https://example.com/old.jpg',
+      photoStoragePath: 'posts/uid-alice/post-12345678/old.jpg',
+    });
+    const updated = makeRecord({
+      photoURL: 'https://example.com/new.jpg',
+      photoStoragePath: 'posts/uid-alice/post-12345678/new.jpg',
+    });
+    repo.findById.mockResolvedValue(existing);
+    repo.update.mockResolvedValue(updated);
+
+    const res = await service.updatePost(makeUser(), existing.id, {
+      photoURL: 'https://example.com/new.jpg',
+      photoStoragePath: 'posts/uid-alice/post-12345678/new.jpg',
+    });
+
+    expect(res.photoStoragePath).toBe('posts/uid-alice/post-12345678/new.jpg');
+    expect(repo.deleteStorageObject).toHaveBeenCalledWith(
+      'posts/uid-alice/post-12345678/old.jpg',
+    );
+  });
+
+  it('forbids deleting another user post and throws 404 when missing', async () => {
+    repo.findById.mockResolvedValueOnce(null);
+    await expect(
+      service.deletePost(makeUser(), 'missing-id'),
+    ).rejects.toBeInstanceOf(NotFoundException);
+
+    repo.findById.mockResolvedValueOnce(makeRecord({ authorId: 'uid-bob' }));
+    await expect(
+      service.deletePost(makeUser(), 'post-12345678'),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('cascades delete with photoStoragePath for owner', async () => {
+    const existing = makeRecord({
+      photoStoragePath: 'posts/uid-alice/post-12345678/pic.jpg',
+    });
+    repo.findById.mockResolvedValue(existing);
+
+    await service.deletePost(makeUser(), existing.id);
+
+    expect(repo.deletePostCascade).toHaveBeenCalledWith(
+      existing.id,
+      'posts/uid-alice/post-12345678/pic.jpg',
+    );
+  });
+});

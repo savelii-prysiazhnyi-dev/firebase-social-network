@@ -1,0 +1,366 @@
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import {
+  type DocumentData,
+  FieldPath,
+  Timestamp,
+} from 'firebase-admin/firestore';
+import { FirebaseAdminService } from '../firebase/firebase-admin.service.js';
+import type { PostAuthorSummary } from './dto/post.schemas.js';
+
+const POSTS_COLLECTION = 'posts';
+const USERS_COLLECTION = 'users';
+
+export interface PostRecord {
+  id: string;
+  authorId: string;
+  title: string;
+  text: string;
+  photoURL: string | null;
+  photoStoragePath: string | null;
+  likesCount: number;
+  dislikesCount: number;
+  commentsCount: number;
+  hotScore: number;
+  createdAtMs: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreatePostRecord {
+  authorId: string;
+  title: string;
+  text: string;
+  photoURL: string | null;
+  photoStoragePath: string | null;
+  likesCount: number;
+  dislikesCount: number;
+  commentsCount: number;
+  hotScore: number;
+  createdAtMs: number;
+}
+
+export interface UpdatePostRecord {
+  title?: string;
+  text?: string;
+  photoURL?: string | null;
+  photoStoragePath?: string | null;
+}
+
+export interface PaginatedPostRecords {
+  items: PostRecord[];
+  nextCursor: string | null;
+}
+
+interface HotCursorPayload {
+  mode: 'hot';
+  hotScore: number;
+  id: string;
+}
+
+interface LatestCursorPayload {
+  mode: 'latest';
+  createdAtMs: number;
+  id: string;
+}
+
+type CursorPayload = HotCursorPayload | LatestCursorPayload;
+
+@Injectable()
+export class PostsRepository {
+  private readonly logger = new Logger(PostsRepository.name);
+
+  constructor(private readonly firebase: FirebaseAdminService) {}
+
+  generateId(): string {
+    return this.firebase.firestore.collection(POSTS_COLLECTION).doc().id;
+  }
+
+  async create(postId: string, data: CreatePostRecord): Promise<PostRecord> {
+    const createdAtTs = Timestamp.fromMillis(data.createdAtMs);
+    const docRef = this.firebase.firestore
+      .collection(POSTS_COLLECTION)
+      .doc(postId);
+
+    await docRef.create({
+      authorId: data.authorId,
+      title: data.title,
+      text: data.text,
+      photoURL: data.photoURL,
+      photoStoragePath: data.photoStoragePath,
+      likesCount: data.likesCount,
+      dislikesCount: data.dislikesCount,
+      commentsCount: data.commentsCount,
+      hotScore: data.hotScore,
+      createdAt: createdAtTs,
+      updatedAt: createdAtTs,
+    });
+
+    const iso = createdAtTs.toDate().toISOString();
+    return {
+      id: postId,
+      authorId: data.authorId,
+      title: data.title,
+      text: data.text,
+      photoURL: data.photoURL,
+      photoStoragePath: data.photoStoragePath,
+      likesCount: data.likesCount,
+      dislikesCount: data.dislikesCount,
+      commentsCount: data.commentsCount,
+      hotScore: data.hotScore,
+      createdAtMs: data.createdAtMs,
+      createdAt: iso,
+      updatedAt: iso,
+    };
+  }
+
+  async findById(postId: string): Promise<PostRecord | null> {
+    const snap = await this.firebase.firestore
+      .collection(POSTS_COLLECTION)
+      .doc(postId)
+      .get();
+
+    if (!snap.exists) {
+      return null;
+    }
+
+    return this.toPostRecord(snap.id, snap.data() ?? {});
+  }
+
+  async update(postId: string, patch: UpdatePostRecord): Promise<PostRecord> {
+    const now = Timestamp.now();
+    const docRef = this.firebase.firestore
+      .collection(POSTS_COLLECTION)
+      .doc(postId);
+
+    await docRef.update({
+      ...patch,
+      updatedAt: now,
+    });
+
+    const updated = await docRef.get();
+    return this.toPostRecord(updated.id, updated.data() ?? {});
+  }
+
+  async findFeed(params: {
+    sort: 'hot' | 'latest';
+    limit: number;
+    cursor?: string;
+  }): Promise<PaginatedPostRecords> {
+    const { sort, limit, cursor } = params;
+    const collection = this.firebase.firestore.collection(POSTS_COLLECTION);
+
+    let query =
+      sort === 'hot'
+        ? collection
+            .orderBy('hotScore', 'desc')
+            .orderBy(FieldPath.documentId(), 'desc')
+        : collection
+            .orderBy('createdAt', 'desc')
+            .orderBy(FieldPath.documentId(), 'desc');
+
+    if (cursor) {
+      const parsed = this.decodeCursor(cursor, sort);
+      if (parsed.mode === 'hot') {
+        query = query.startAfter(parsed.hotScore, parsed.id);
+      } else {
+        query = query.startAfter(
+          Timestamp.fromMillis(parsed.createdAtMs),
+          parsed.id,
+        );
+      }
+    }
+
+    const snap = await query.limit(limit + 1).get();
+    return this.toPaginatedRecords(snap.docs, limit, sort);
+  }
+
+  async findByAuthor(params: {
+    authorId: string;
+    limit: number;
+    cursor?: string;
+  }): Promise<PaginatedPostRecords> {
+    const { authorId, limit, cursor } = params;
+    let query = this.firebase.firestore
+      .collection(POSTS_COLLECTION)
+      .where('authorId', '==', authorId)
+      .orderBy('createdAt', 'desc')
+      .orderBy(FieldPath.documentId(), 'desc');
+
+    if (cursor) {
+      const parsed = this.decodeCursor(cursor, 'latest');
+      if (parsed.mode === 'latest') {
+        query = query.startAfter(
+          Timestamp.fromMillis(parsed.createdAtMs),
+          parsed.id,
+        );
+      }
+    }
+
+    const snap = await query.limit(limit + 1).get();
+    return this.toPaginatedRecords(snap.docs, limit, 'latest');
+  }
+
+  async findAuthorsByUids(
+    uids: string[],
+  ): Promise<Map<string, PostAuthorSummary>> {
+    const uniqueUids = [...new Set(uids.filter(Boolean))];
+    const map = new Map<string, PostAuthorSummary>();
+    if (uniqueUids.length === 0) {
+      return map;
+    }
+
+    const refs = uniqueUids.map(uid =>
+      this.firebase.firestore.collection(USERS_COLLECTION).doc(uid),
+    );
+    const snaps = await this.firebase.firestore.getAll(...refs);
+
+    for (const snap of snaps) {
+      if (!snap.exists) {
+        continue;
+      }
+      const data = snap.data() ?? {};
+      map.set(snap.id, {
+        uid: snap.id,
+        displayName:
+          typeof data.displayName === 'string' && data.displayName.trim()
+            ? data.displayName
+            : 'Chirp user',
+        photoURL: typeof data.photoURL === 'string' ? data.photoURL : null,
+      });
+    }
+
+    return map;
+  }
+
+  async deletePostCascade(
+    postId: string,
+    photoStoragePath: string | null,
+  ): Promise<void> {
+    const docRef = this.firebase.firestore
+      .collection(POSTS_COLLECTION)
+      .doc(postId);
+    await this.firebase.firestore.recursiveDelete(docRef);
+
+    if (photoStoragePath) {
+      await this.deleteStorageObject(photoStoragePath);
+    }
+  }
+
+  async deleteStorageObject(storagePath: string): Promise<void> {
+    try {
+      await this.firebase.storage
+        .bucket()
+        .file(storagePath)
+        .delete({ ignoreNotFound: true });
+    } catch (err) {
+      this.logger.warn(
+        `Failed to delete storage object ${storagePath}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+
+  private toPaginatedRecords(
+    docs: FirebaseFirestore.QueryDocumentSnapshot[],
+    limit: number,
+    mode: 'hot' | 'latest',
+  ): PaginatedPostRecords {
+    const hasMore = docs.length > limit;
+    const pageDocs = hasMore ? docs.slice(0, limit) : docs;
+    const items = pageDocs.map(doc => this.toPostRecord(doc.id, doc.data()));
+
+    if (!hasMore || items.length === 0) {
+      return { items, nextCursor: null };
+    }
+
+    const last = items[items.length - 1];
+    const payload: CursorPayload =
+      mode === 'hot'
+        ? { mode: 'hot', hotScore: last.hotScore, id: last.id }
+        : { mode: 'latest', createdAtMs: last.createdAtMs, id: last.id };
+
+    return {
+      items,
+      nextCursor: Buffer.from(JSON.stringify(payload), 'utf8').toString(
+        'base64url',
+      ),
+    };
+  }
+
+  private decodeCursor(
+    raw: string,
+    expectedMode: 'hot' | 'latest',
+  ): CursorPayload {
+    try {
+      const parsed = JSON.parse(
+        Buffer.from(raw, 'base64url').toString('utf8'),
+      ) as Record<string, unknown>;
+
+      if (
+        parsed.mode === 'hot' &&
+        expectedMode === 'hot' &&
+        typeof parsed.hotScore === 'number' &&
+        Number.isFinite(parsed.hotScore) &&
+        typeof parsed.id === 'string' &&
+        parsed.id.length > 0
+      ) {
+        return { mode: 'hot', hotScore: parsed.hotScore, id: parsed.id };
+      }
+
+      if (
+        parsed.mode === 'latest' &&
+        expectedMode === 'latest' &&
+        typeof parsed.createdAtMs === 'number' &&
+        Number.isFinite(parsed.createdAtMs) &&
+        typeof parsed.id === 'string' &&
+        parsed.id.length > 0
+      ) {
+        return {
+          mode: 'latest',
+          createdAtMs: parsed.createdAtMs,
+          id: parsed.id,
+        };
+      }
+    } catch {
+      // Fall through to BadRequestException
+    }
+
+    throw new BadRequestException('Invalid pagination cursor');
+  }
+
+  private toPostRecord(id: string, data: DocumentData): PostRecord {
+    const createdAtMs = this.toMillis(data.createdAt);
+    const updatedAtMs = this.toMillis(data.updatedAt, createdAtMs);
+
+    return {
+      id,
+      authorId: typeof data.authorId === 'string' ? data.authorId : '',
+      title: typeof data.title === 'string' ? data.title : '',
+      text: typeof data.text === 'string' ? data.text : '',
+      photoURL: typeof data.photoURL === 'string' ? data.photoURL : null,
+      photoStoragePath:
+        typeof data.photoStoragePath === 'string'
+          ? data.photoStoragePath
+          : null,
+      likesCount: typeof data.likesCount === 'number' ? data.likesCount : 0,
+      dislikesCount:
+        typeof data.dislikesCount === 'number' ? data.dislikesCount : 0,
+      commentsCount:
+        typeof data.commentsCount === 'number' ? data.commentsCount : 0,
+      hotScore: typeof data.hotScore === 'number' ? data.hotScore : 0,
+      createdAtMs,
+      createdAt: new Date(createdAtMs).toISOString(),
+      updatedAt: new Date(updatedAtMs).toISOString(),
+    };
+  }
+
+  private toMillis(value: unknown, fallback = Date.now()): number {
+    if (value instanceof Timestamp) {
+      return value.toMillis();
+    }
+    if (typeof value === 'string') {
+      const ms = Date.parse(value);
+      return Number.isNaN(ms) ? fallback : ms;
+    }
+    return fallback;
+  }
+}
