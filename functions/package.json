@@ -28,6 +28,7 @@
     "check:all": "pnpm check && pnpm test:e2e"
   },
   "dependencies": {
+    "@google-cloud/functions-framework": "^5.0.5",
     "@nestjs/common": "^12.7.3",
     "@nestjs/config": "^12.1.1",
     "@nestjs/core": "^12.7.3",
