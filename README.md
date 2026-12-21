@@ -72,13 +72,12 @@ npx -y firebase-tools@latest emulators:exec --only auth,firestore,storage "pnpm 
 pnpm --dir client check
 ```
 
-## Continuous Integration
+## Continuous Integration & Deployment
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) (`CI`) runs two parallel jobs on every push and pull request:
-- **Backend (`functions`):** `pnpm check` + Firebase Emulator Suite (`auth,firestore,storage`) e2e and security-rules tests.
-- **Frontend (`client`):** `pnpm check` (Prettier, ESLint, strict TypeScript, Vite production build, Vitest).
-
-Future deployment workflows can gate on `on: workflow_run: workflows: ["CI"]` so deployments only run after a passing CI run.
+- [`.github/workflows/ci.yml`](.github/workflows/ci.yml) (`CI`) runs two parallel jobs on every push and pull request:
+  - **Backend (`functions`):** `pnpm check` + Firebase Emulator Suite (`auth,firestore,storage`) e2e and security-rules tests.
+  - **Frontend (`client`):** `pnpm check` (Prettier, ESLint, strict TypeScript, Vite production build, Vitest).
+- [`.github/workflows/deploy-hosting.yml`](.github/workflows/deploy-hosting.yml) and [`.github/workflows/deploy-functions.yml`](.github/workflows/deploy-functions.yml) trigger after a successful `CI` run on `master` (`workflow_run`), authenticate to GCP via **Workload Identity Federation (OIDC)**, diff against the last successful deploy to skip unchanged services, and deploy only the affected service with `cancel-in-progress: false`.
 
 ## Deploying to a Live Firebase Project
 

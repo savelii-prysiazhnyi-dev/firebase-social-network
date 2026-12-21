@@ -1,0 +1,122 @@
+name: Deploy Hosting
+
+on:
+  workflow_run:
+    workflows: ['CI']
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Force deploy even if no Hosting files changed'
+        type: boolean
+        default: true
+
+concurrency:
+  group: deploy-hosting-prod
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+  actions: read
+
+jobs:
+  deploy-hosting:
+    name: Deploy Hosting (client)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'master' &&
+       github.event.workflow_run.event == 'push')
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+
+      - name: Detect Hosting changes since last successful deploy
+        id: changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          FORCE_DEPLOY: ${{ inputs.force }}
+          HEAD_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$FORCE_DEPLOY" != "false" ]; then
+            echo "Manual dispatch with force=true — deploying Hosting."
+            echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          LAST_SHA="$(gh run list \
+            --workflow deploy-hosting.yml \
+            --branch master \
+            --status success \
+            --limit 1 \
+            --json headSha \
+            --jq '.[0].headSha // ""')"
+
+          if [ -z "$LAST_SHA" ] || ! git cat-file -e "${LAST_SHA}^{commit}" 2>/dev/null; then
+            echo "No previous successful Hosting deploy found — deploying Hosting."
+            echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          CHANGED="$(git diff --name-only "$LAST_SHA" "$HEAD_SHA")"
+          echo "Changed files since ${LAST_SHA}:"
+          echo "$CHANGED"
+
+          if echo "$CHANGED" | grep -Eq '^(client/|firebase\.json$|\.firebaserc$|\.github/workflows/deploy-hosting\.yml$)'; then
+            echo "Hosting-related changes detected — deploying Hosting."
+            echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No Hosting-related changes — skipping deploy."
+            echo "should_deploy=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Authenticate to Google Cloud (OIDC)
+        if: steps.changes.outputs.should_deploy == 'true'
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - name: Setup pnpm
+        if: steps.changes.outputs.should_deploy == 'true'
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: Setup Node.js 22
+        if: steps.changes.outputs.should_deploy == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: client/pnpm-lock.yaml
+
+      - name: Install client dependencies
+        if: steps.changes.outputs.should_deploy == 'true'
+        working-directory: client
+        run: pnpm install --frozen-lockfile
+
+      - name: Build production client bundle
+        if: steps.changes.outputs.should_deploy == 'true'
+        working-directory: client
+        env:
+          VITE_USE_EMULATORS: 'false'
+          VITE_API_BASE_URL: '/api'
+          VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ vars.VITE_FIREBASE_STORAGE_BUCKET }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+          VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
+        run: pnpm build
+
+      - name: Deploy Firebase Hosting
+        if: steps.changes.outputs.should_deploy == 'true'
+        run: npx -y firebase-tools@latest deploy -P prod --only hosting --non-interactive
