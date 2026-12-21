@@ -1,6 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
   createUserWithEmailAndPassword,
+  getAdditionalUserInfo,
   GoogleAuthProvider,
   sendEmailVerification,
   sendPasswordResetEmail,
@@ -204,16 +205,17 @@ export function AuthModal() {
 
   const handleGoogle = () =>
     run(async () => {
-      await signInWithPopup(auth, new GoogleAuthProvider());
+      const cred = await signInWithPopup(auth, new GoogleAuthProvider());
+      const isNewUser = getAdditionalUserInfo(cred)?.isNewUser === true;
       const synced = await syncUserProfile({});
       await refreshProfile();
-      completeProfileForm.reset({
-        firstName: synced.firstName,
-        lastName: synced.lastName,
-        bio: synced.bio,
-      });
-      profileSeededRef.current = true;
-      if (authModalStep === 'sign-up' || !synced.bio) {
+      if (isNewUser) {
+        completeProfileForm.reset({
+          firstName: synced.firstName,
+          lastName: synced.lastName,
+          bio: synced.bio,
+        });
+        profileSeededRef.current = true;
         setAuthModalStep('complete-profile');
       } else {
         closeAuthModal();
