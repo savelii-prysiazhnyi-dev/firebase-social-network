@@ -26,8 +26,8 @@ No Firebase cloud project or billing account is required for local development (
 
 2. **Copy environment templates** (optional for emulator defaults):
    ```bash
-   cp functions/.env.example functions/.env
-   cp client/.env.example client/.env
+   cp functions/.env.example functions/.env.local
+   cp client/.env.example client/.env.development
    ```
 
 3. **Build both services:**
