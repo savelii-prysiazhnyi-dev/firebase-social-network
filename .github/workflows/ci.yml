@@ -27,7 +27,7 @@ jobs:
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
         with:
-          version: 12
+          version: 12.3.4
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
@@ -51,7 +51,7 @@ jobs:
       - name: Emulator-backed e2e & security rules tests
         working-directory: .
         run: >-
-          npx -y firebase-tools@latest emulators:exec
+          npx -y firebase-tools@16.0.1 emulators:exec
           --project demo-twitter-app
           --only auth,firestore,storage
           "pnpm --dir functions test:e2e"
@@ -70,7 +70,7 @@ jobs:
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
         with:
-          version: 12
+          version: 12.3.4
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4

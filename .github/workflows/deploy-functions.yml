@@ -18,7 +18,7 @@ concurrency:
 permissions:
   contents: read
   id-token: write
-  actions: read
+  deployments: write
 
 jobs:
   deploy-functions:
@@ -26,7 +26,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     if: >-
-      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_dispatch' &&
+       github.ref == 'refs/heads/master') ||
       (github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.head_branch == 'master' &&
        github.event.workflow_run.event == 'push')
@@ -51,13 +52,9 @@ jobs:
             exit 0
           fi
 
-          LAST_SHA="$(gh run list \
-            --workflow deploy-functions.yml \
-            --branch master \
-            --status success \
-            --limit 1 \
-            --json headSha \
-            --jq '.[0].headSha // ""')"
+          LAST_SHA="$(gh api \
+            "repos/${GITHUB_REPOSITORY}/deployments?environment=production-functions&per_page=1" \
+            --jq '.[0].sha // ""')"
 
           if [ -z "$LAST_SHA" ] || ! git cat-file -e "${LAST_SHA}^{commit}" 2>/dev/null; then
             echo "No previous successful Functions deploy found — deploying Functions & Rules."
@@ -65,7 +62,7 @@ jobs:
             exit 0
           fi
 
-          CHANGED="$(git diff --name-only "$LAST_SHA" "$HEAD_SHA")"
+          CHANGED="$(git diff --name-only --no-renames "$LAST_SHA" "$HEAD_SHA")"
           echo "Changed files since ${LAST_SHA}:"
           echo "$CHANGED"
 
@@ -88,7 +85,7 @@ jobs:
         if: steps.changes.outputs.should_deploy == 'true'
         uses: pnpm/action-setup@v4
         with:
-          version: 12
+          version: 12.3.4
 
       - name: Setup Node.js 22
         if: steps.changes.outputs.should_deploy == 'true'
@@ -116,4 +113,18 @@ jobs:
 
       - name: Deploy Firestore, Storage rules, and Cloud Functions
         if: steps.changes.outputs.should_deploy == 'true'
-        run: npx -y firebase-tools@latest deploy -P prod --only firestore,storage,functions --non-interactive
+        run: npx -y firebase-tools@16.0.1 deploy -P prod --only firestore,storage,functions --non-interactive
+
+      - name: Record deployed commit in GitHub Deployments
+        if: steps.changes.outputs.should_deploy == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          DEPLOY_ID="$(jq -n \
+            --arg ref "$HEAD_SHA" \
+            --arg env "production-functions" \
+            '{ref: $ref, environment: $env, auto_merge: false, required_contexts: []}' \
+            | gh api --method POST "repos/${GITHUB_REPOSITORY}/deployments" --input - --jq '.id')"
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/deployments/${DEPLOY_ID}/statuses" \
+            -f state="success"

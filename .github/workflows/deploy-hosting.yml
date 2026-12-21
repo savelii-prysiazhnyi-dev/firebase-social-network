@@ -18,7 +18,7 @@ concurrency:
 permissions:
   contents: read
   id-token: write
-  actions: read
+  deployments: write
 
 jobs:
   deploy-hosting:
@@ -26,7 +26,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     if: >-
-      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_dispatch' &&
+       github.ref == 'refs/heads/master') ||
       (github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.head_branch == 'master' &&
        github.event.workflow_run.event == 'push')
@@ -51,13 +52,9 @@ jobs:
             exit 0
           fi
 
-          LAST_SHA="$(gh run list \
-            --workflow deploy-hosting.yml \
-            --branch master \
-            --status success \
-            --limit 1 \
-            --json headSha \
-            --jq '.[0].headSha // ""')"
+          LAST_SHA="$(gh api \
+            "repos/${GITHUB_REPOSITORY}/deployments?environment=production-hosting&per_page=1" \
+            --jq '.[0].sha // ""')"
 
           if [ -z "$LAST_SHA" ] || ! git cat-file -e "${LAST_SHA}^{commit}" 2>/dev/null; then
             echo "No previous successful Hosting deploy found — deploying Hosting."
@@ -65,7 +62,7 @@ jobs:
             exit 0
           fi
 
-          CHANGED="$(git diff --name-only "$LAST_SHA" "$HEAD_SHA")"
+          CHANGED="$(git diff --name-only --no-renames "$LAST_SHA" "$HEAD_SHA")"
           echo "Changed files since ${LAST_SHA}:"
           echo "$CHANGED"
 
@@ -75,6 +72,33 @@ jobs:
           else
             echo "No Hosting-related changes — skipping deploy."
             echo "should_deploy=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Validate required production client variables
+        if: steps.changes.outputs.should_deploy == 'true'
+        env:
+          VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ vars.VITE_FIREBASE_STORAGE_BUCKET }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+          VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
+        run: |
+          for KEY in \
+            VITE_FIREBASE_API_KEY \
+            VITE_FIREBASE_AUTH_DOMAIN \
+            VITE_FIREBASE_PROJECT_ID \
+            VITE_FIREBASE_STORAGE_BUCKET \
+            VITE_FIREBASE_MESSAGING_SENDER_ID \
+            VITE_FIREBASE_APP_ID; do
+            if [ -z "${!KEY}" ]; then
+              echo "Error: Required repository variable ${KEY} is empty." >&2
+              exit 1
+            fi
+          done
+          if [[ "$VITE_FIREBASE_PROJECT_ID" == demo-* ]]; then
+            echo "Error: VITE_FIREBASE_PROJECT_ID must not be a demo-* project." >&2
+            exit 1
           fi
 
       - name: Authenticate to Google Cloud (OIDC)
@@ -88,7 +112,7 @@ jobs:
         if: steps.changes.outputs.should_deploy == 'true'
         uses: pnpm/action-setup@v4
         with:
-          version: 12
+          version: 12.3.4
 
       - name: Setup Node.js 22
         if: steps.changes.outputs.should_deploy == 'true'
@@ -119,4 +143,18 @@ jobs:
 
       - name: Deploy Firebase Hosting
         if: steps.changes.outputs.should_deploy == 'true'
-        run: npx -y firebase-tools@latest deploy -P prod --only hosting --non-interactive
+        run: npx -y firebase-tools@16.0.1 deploy -P prod --only hosting --non-interactive
+
+      - name: Record deployed commit in GitHub Deployments
+        if: steps.changes.outputs.should_deploy == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          DEPLOY_ID="$(jq -n \
+            --arg ref "$HEAD_SHA" \
+            --arg env "production-hosting" \
+            '{ref: $ref, environment: $env, auto_merge: false, required_contexts: []}' \
+            | gh api --method POST "repos/${GITHUB_REPOSITORY}/deployments" --input - --jq '.id')"
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/deployments/${DEPLOY_ID}/statuses" \
+            -f state="success"
