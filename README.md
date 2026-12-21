@@ -80,18 +80,33 @@ pnpm --dir client check
 
 Future deployment workflows can gate on `on: workflow_run: workflows: ["CI"]` so deployments only run after a passing CI run.
 
-## Switching to a Live Firebase Project
+## Deploying to a Live Firebase Project
+
+`.firebaserc` keeps `"default": "demo-twitter-app"` for offline local emulators and `"prod"` for the live Firebase project so local development and production deployments coexist without toggling env vars:
 
 1. Authenticate with the Firebase CLI:
    ```bash
    npx -y firebase-tools@latest login
    ```
-2. Select or create your project:
+2. Provision Firebase Authentication (Email/Password + Google), Cloud Firestore (Standard Edition), and Cloud Storage in the Firebase Console.
+3. Create the gitignored production env files:
+   - **`client/.env.production`** (loaded automatically by `pnpm --dir client build`):
+     ```env
+     VITE_USE_EMULATORS=false
+     VITE_API_BASE_URL=/api
+     VITE_FIREBASE_API_KEY=<web-app-api-key>
+     VITE_FIREBASE_AUTH_DOMAIN=<project-id>.firebaseapp.com
+     VITE_FIREBASE_PROJECT_ID=<project-id>
+     VITE_FIREBASE_STORAGE_BUCKET=<project-id>.firebasestorage.app
+     VITE_FIREBASE_MESSAGING_SENDER_ID=<sender-id>
+     VITE_FIREBASE_APP_ID=<app-id>
+     ```
+   - **`functions/.env.prod`** (or `functions/.env.<project-id>`, loaded only when deploying with `-P prod`):
+     ```env
+     CORS_ORIGINS=https://<project-id>.web.app,https://<project-id>.firebaseapp.com
+     ```
+4. Build the frontend and deploy to `prod`:
    ```bash
-   npx -y firebase-tools@latest use <your-project-id>
-   ```
-3. Provision a Standard Edition Firestore database, enable Auth providers, and fetch Web SDK config (`apps:sdkconfig WEB <APP_ID>`) into `client/.env.production` (with `VITE_USE_EMULATORS=false`).
-4. Deploy:
-   ```bash
-   npx -y firebase-tools@latest deploy
+   pnpm --dir client build
+   npx -y firebase-tools@latest deploy -P prod
    ```

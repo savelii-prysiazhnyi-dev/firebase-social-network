@@ -1,5 +1,6 @@
 {
   "projects": {
-    "default": "demo-twitter-app"
+    "default": "demo-twitter-app",
+    "prod": "fir-twitter-clone-b9201"
   }
 }
