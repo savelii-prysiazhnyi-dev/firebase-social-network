@@ -6,12 +6,55 @@ const EMULATOR_HOST_KEYS = [
   'FIREBASE_STORAGE_EMULATOR_HOST',
 ] as const;
 
+interface ParsedFirebaseConfig {
+  projectId?: string;
+  storageBucket?: string;
+}
+
+function parseFirebaseConfig(raw?: string): ParsedFirebaseConfig {
+  if (!raw?.trim()) {
+    return {};
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null) {
+      return {};
+    }
+    const record = parsed as Record<string, unknown>;
+    return {
+      projectId:
+        typeof record.projectId === 'string' && record.projectId.trim()
+          ? record.projectId.trim()
+          : undefined,
+      storageBucket:
+        typeof record.storageBucket === 'string' && record.storageBucket.trim()
+          ? record.storageBucket.trim()
+          : undefined,
+    };
+  } catch {
+    return {};
+  }
+}
+
+export function isProductionRuntime(
+  env: Record<string, unknown> = process.env,
+): boolean {
+  if (typeof env.NODE_ENV === 'string' && env.NODE_ENV.length > 0) {
+    return env.NODE_ENV === 'production';
+  }
+  return (
+    Boolean(env.K_SERVICE || env.FUNCTION_TARGET) &&
+    env.FUNCTIONS_EMULATOR !== 'true'
+  );
+}
+
 const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).optional(),
     K_SERVICE: z.string().optional(),
     FUNCTION_TARGET: z.string().optional(),
     FUNCTIONS_EMULATOR: z.string().optional(),
+    FIREBASE_CONFIG: z.string().optional(),
     FIREBASE_AUTH_EMULATOR_HOST: z.string().optional(),
     FIRESTORE_EMULATOR_HOST: z.string().optional(),
     FIREBASE_STORAGE_EMULATOR_HOST: z.string().optional(),
@@ -35,17 +78,21 @@ const envSchema = z
     FIREBASE_STORAGE_BUCKET: z.string().optional(),
   })
   .transform(data => {
-    const isCloudFunctionsProd =
-      Boolean(data.K_SERVICE || data.FUNCTION_TARGET) &&
-      data.FUNCTIONS_EMULATOR !== 'true';
     const nodeEnv =
-      data.NODE_ENV ?? (isCloudFunctionsProd ? 'production' : 'development');
+      data.NODE_ENV ??
+      (isProductionRuntime(data) ? 'production' : 'development');
+    const fbConfig = parseFirebaseConfig(data.FIREBASE_CONFIG);
 
     return {
       ...data,
       NODE_ENV: nodeEnv,
       FIREBASE_PROJECT_ID:
-        data.FIREBASE_PROJECT_ID ?? data.GCLOUD_PROJECT ?? 'demo-twitter-app',
+        data.FIREBASE_PROJECT_ID ??
+        data.GCLOUD_PROJECT ??
+        fbConfig.projectId ??
+        'demo-twitter-app',
+      FIREBASE_STORAGE_BUCKET:
+        data.FIREBASE_STORAGE_BUCKET ?? fbConfig.storageBucket,
     };
   })
   .superRefine((data, ctx) => {

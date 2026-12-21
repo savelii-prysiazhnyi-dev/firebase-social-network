@@ -1,4 +1,8 @@
-import { resetValidatedEnvCache, validateEnv } from './env.validation.js';
+import {
+  isProductionRuntime,
+  resetValidatedEnvCache,
+  validateEnv,
+} from './env.validation.js';
 
 describe('validateEnv', () => {
   beforeEach(() => {
@@ -87,5 +91,60 @@ describe('validateEnv', () => {
       CORS_ORIGINS: 'https://app.example.com',
     });
     expect(env.NODE_ENV).toBe('production');
+  });
+
+  it('extracts projectId and firebasestorage.app bucket from FIREBASE_CONFIG', () => {
+    const env = validateEnv({
+      K_SERVICE: 'api',
+      CORS_ORIGINS: 'https://fir-twitter-clone-b9201.web.app',
+      FIREBASE_CONFIG: JSON.stringify({
+        projectId: 'fir-twitter-clone-b9201',
+        storageBucket: 'fir-twitter-clone-b9201.firebasestorage.app',
+      }),
+    });
+    expect(env.NODE_ENV).toBe('production');
+    expect(env.FIREBASE_PROJECT_ID).toBe('fir-twitter-clone-b9201');
+    expect(env.FIREBASE_STORAGE_BUCKET).toBe(
+      'fir-twitter-clone-b9201.firebasestorage.app',
+    );
+  });
+
+  it('prefers explicit FIREBASE_PROJECT_ID and FIREBASE_STORAGE_BUCKET over FIREBASE_CONFIG', () => {
+    const env = validateEnv({
+      FIREBASE_PROJECT_ID: 'explicit-project',
+      FIREBASE_STORAGE_BUCKET: 'explicit-bucket.firebasestorage.app',
+      FIREBASE_CONFIG: JSON.stringify({
+        projectId: 'fallback-project',
+        storageBucket: 'fallback-bucket.firebasestorage.app',
+      }),
+    });
+    expect(env.FIREBASE_PROJECT_ID).toBe('explicit-project');
+    expect(env.FIREBASE_STORAGE_BUCKET).toBe(
+      'explicit-bucket.firebasestorage.app',
+    );
+  });
+
+  it('ignores malformed FIREBASE_CONFIG JSON without throwing', () => {
+    const env = validateEnv({
+      FIREBASE_CONFIG: '{not-valid-json',
+    });
+    expect(env.FIREBASE_PROJECT_ID).toBe('demo-twitter-app');
+    expect(env.FIREBASE_STORAGE_BUCKET).toBeUndefined();
+  });
+});
+
+describe('isProductionRuntime', () => {
+  it('returns true when K_SERVICE is set without FUNCTIONS_EMULATOR', () => {
+    expect(isProductionRuntime({ K_SERVICE: 'api' })).toBe(true);
+    expect(
+      isProductionRuntime({ K_SERVICE: 'api', FUNCTIONS_EMULATOR: 'true' }),
+    ).toBe(false);
+  });
+
+  it('respects explicit NODE_ENV over Cloud Functions hints', () => {
+    expect(
+      isProductionRuntime({ NODE_ENV: 'development', K_SERVICE: 'api' }),
+    ).toBe(false);
+    expect(isProductionRuntime({ NODE_ENV: 'production' })).toBe(true);
   });
 });

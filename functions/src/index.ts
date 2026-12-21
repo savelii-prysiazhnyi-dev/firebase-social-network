@@ -9,6 +9,7 @@ import express, { type Express } from 'express';
 import { onRequest } from 'firebase-functions/v2/https';
 import { AppModule } from './app.module.js';
 import { configureApp } from './app.setup.js';
+import { isProductionRuntime } from './config/env.validation.js';
 
 const expressApp: Express = express();
 let initPromise: Promise<void> | undefined;
@@ -16,7 +17,7 @@ let initPromise: Promise<void> | undefined;
 function ensureInitialized(): Promise<void> {
   if (!initPromise) {
     initPromise = (async () => {
-      const isProd = process.env.NODE_ENV === 'production';
+      const isProd = isProductionRuntime();
       const app = await NestFactory.create<NestExpressApplication>(
         AppModule,
         new ExpressAdapter(expressApp),
