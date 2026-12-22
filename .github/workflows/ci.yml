@@ -53,7 +53,7 @@ jobs:
         run: >-
           npx -y firebase-tools@16.0.1 emulators:exec
           --project demo-twitter-app
-          --only auth,firestore,storage
+          --only auth,firestore,storage,database
           "pnpm --dir functions test:e2e"
 
   client:
