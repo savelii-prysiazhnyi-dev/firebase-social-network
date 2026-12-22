@@ -15,6 +15,8 @@ function makeUser(
     uid: 'uid-alice',
     email: 'alice@example.com',
     emailVerified: true,
+    phoneNumber: null,
+    isVerified: true,
     displayName: 'Alice',
     photoURL: null,
     signInProvider: 'password',

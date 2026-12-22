@@ -9,6 +9,8 @@ const mockUser: AuthenticatedUser = {
   uid: 'uid-1',
   email: 'bobby@example.com',
   emailVerified: true,
+  phoneNumber: null,
+  isVerified: true,
   displayName: 'Bobby Crown',
   photoURL: 'https://example.com/google.jpg',
   signInProvider: 'google.com',

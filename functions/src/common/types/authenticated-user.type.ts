@@ -4,6 +4,8 @@ export interface AuthenticatedUser {
   uid: string;
   email: string | null;
   emailVerified: boolean;
+  phoneNumber: string | null;
+  isVerified: boolean;
   displayName: string | null;
   photoURL: string | null;
   signInProvider: string | null;

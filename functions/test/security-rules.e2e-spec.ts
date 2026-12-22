@@ -26,6 +26,70 @@ async function signInWithEmulator(
   return data.idToken;
 }
 
+async function signInWithPhoneEmulator(
+  phoneNumber: string,
+  projectId: string,
+): Promise<{ uid: string; idToken: string }> {
+  const host = process.env.FIREBASE_AUTH_EMULATOR_HOST;
+  if (!host) {
+    throw new Error('FIREBASE_AUTH_EMULATOR_HOST is not set');
+  }
+
+  const sendRes = await fetch(
+    `http://${host}/identitytoolkit.googleapis.com/v1/accounts:sendVerificationCode?key=demo-api-key`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phoneNumber, recaptchaToken: 'fake' }),
+    },
+  );
+  if (!sendRes.ok) {
+    throw new Error(
+      `Emulator sendVerificationCode failed: ${sendRes.status} ${await sendRes.text()}`,
+    );
+  }
+  const { sessionInfo } = (await sendRes.json()) as { sessionInfo: string };
+
+  const codesRes = await fetch(
+    `http://${host}/emulator/v1/projects/${projectId}/verificationCodes`,
+  );
+  if (!codesRes.ok) {
+    throw new Error(
+      `Emulator verificationCodes fetch failed: ${codesRes.status} ${await codesRes.text()}`,
+    );
+  }
+  const { verificationCodes } = (await codesRes.json()) as {
+    verificationCodes: Array<{
+      phoneNumber: string;
+      code: string;
+      sessionInfo: string;
+    }>;
+  };
+  const match = verificationCodes.find(v => v.sessionInfo === sessionInfo);
+  if (!match) {
+    throw new Error(`No verification code found for session ${sessionInfo}`);
+  }
+
+  const verifyRes = await fetch(
+    `http://${host}/identitytoolkit.googleapis.com/v1/accounts:signInWithPhoneNumber?key=demo-api-key`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionInfo, code: match.code }),
+    },
+  );
+  if (!verifyRes.ok) {
+    throw new Error(
+      `Emulator signInWithPhoneNumber failed: ${verifyRes.status} ${await verifyRes.text()}`,
+    );
+  }
+  const verified = (await verifyRes.json()) as {
+    idToken: string;
+    localId: string;
+  };
+  return { uid: verified.localId, idToken: verified.idToken };
+}
+
 describe('Firebase Security Rules (e2e)', () => {
   let ctx: TestAppContext;
   let verifiedUid: string;
@@ -231,5 +295,35 @@ describe('Firebase Security Rules (e2e)', () => {
       },
     );
     expect(deleteRes.status).toBe(403);
+
+    // 8. Phone-verified user can upload to own avatar path, but not cross-user
+    const digits = String(Date.now()).slice(-7);
+    const phoneUser = await signInWithPhoneEmulator(
+      `+1651${digits}`,
+      projectId,
+    );
+    try {
+      const phoneAvatarPath = `avatars/${phoneUser.uid}/avatar.png`;
+      const phoneUploadRes = await upload(phoneAvatarPath, {
+        token: phoneUser.idToken,
+        contentType: 'image/png',
+        body: tinyPng,
+      });
+      expect(phoneUploadRes.status).toBe(200);
+      uploadedPaths.push(phoneAvatarPath);
+
+      const phoneCrossRes = await upload(`avatars/${verifiedUid}/avatar.png`, {
+        token: phoneUser.idToken,
+        contentType: 'image/png',
+        body: tinyPng,
+      });
+      expect(phoneCrossRes.status).toBe(403);
+    } finally {
+      try {
+        await ctx.firebase.auth.deleteUser(phoneUser.uid);
+      } catch {
+        // Ignore
+      }
+    }
   });
 });

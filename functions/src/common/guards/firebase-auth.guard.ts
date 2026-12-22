@@ -63,9 +63,9 @@ export class FirebaseAuthGuard implements CanActivate {
       [context.getHandler(), context.getClass()],
     );
 
-    if (!allowUnverified && !user.emailVerified) {
+    if (!allowUnverified && !user.isVerified) {
       throw new ForbiddenException(
-        'Email verification is required to perform this action',
+        'Account verification is required to perform this action',
       );
     }
 
@@ -90,14 +90,25 @@ export class FirebaseAuthGuard implements CanActivate {
       typeof decodedRecord.name === 'string' ? decodedRecord.name : null;
     const photoURL =
       typeof decodedRecord.picture === 'string' ? decodedRecord.picture : null;
+    const phoneNumber =
+      typeof decoded.phone_number === 'string' &&
+      decoded.phone_number.length > 0
+        ? decoded.phone_number
+        : null;
+    const signInProvider = decoded.firebase?.sign_in_provider ?? null;
+    const emailVerified = decoded.email_verified === true;
+    const isVerified =
+      emailVerified || (signInProvider === 'phone' && phoneNumber !== null);
 
     return {
       uid: decoded.uid,
       email: decoded.email ?? null,
-      emailVerified: decoded.email_verified === true,
+      emailVerified,
+      phoneNumber,
+      isVerified,
       displayName,
       photoURL,
-      signInProvider: decoded.firebase?.sign_in_provider ?? null,
+      signInProvider,
     };
   }
 }

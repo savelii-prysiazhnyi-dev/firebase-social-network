@@ -31,6 +31,70 @@ async function signInWithEmulator(
   return data.idToken;
 }
 
+async function signInWithPhoneEmulator(
+  phoneNumber: string,
+): Promise<{ uid: string; idToken: string }> {
+  const host = process.env.FIREBASE_AUTH_EMULATOR_HOST;
+  if (!host) {
+    throw new Error('FIREBASE_AUTH_EMULATOR_HOST is not set');
+  }
+  const projectId = process.env.GCLOUD_PROJECT || 'demo-twitter-app';
+
+  const sendRes = await fetch(
+    `http://${host}/identitytoolkit.googleapis.com/v1/accounts:sendVerificationCode?key=demo-api-key`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phoneNumber, recaptchaToken: 'fake' }),
+    },
+  );
+  if (!sendRes.ok) {
+    throw new Error(
+      `Emulator sendVerificationCode failed: ${sendRes.status} ${await sendRes.text()}`,
+    );
+  }
+  const { sessionInfo } = (await sendRes.json()) as { sessionInfo: string };
+
+  const codesRes = await fetch(
+    `http://${host}/emulator/v1/projects/${projectId}/verificationCodes`,
+  );
+  if (!codesRes.ok) {
+    throw new Error(
+      `Emulator verificationCodes fetch failed: ${codesRes.status} ${await codesRes.text()}`,
+    );
+  }
+  const { verificationCodes } = (await codesRes.json()) as {
+    verificationCodes: Array<{
+      phoneNumber: string;
+      code: string;
+      sessionInfo: string;
+    }>;
+  };
+  const match = verificationCodes.find(v => v.sessionInfo === sessionInfo);
+  if (!match) {
+    throw new Error(`No verification code found for session ${sessionInfo}`);
+  }
+
+  const verifyRes = await fetch(
+    `http://${host}/identitytoolkit.googleapis.com/v1/accounts:signInWithPhoneNumber?key=demo-api-key`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionInfo, code: match.code }),
+    },
+  );
+  if (!verifyRes.ok) {
+    throw new Error(
+      `Emulator signInWithPhoneNumber failed: ${verifyRes.status} ${await verifyRes.text()}`,
+    );
+  }
+  const verified = (await verifyRes.json()) as {
+    idToken: string;
+    localId: string;
+  };
+  return { uid: verified.localId, idToken: verified.idToken };
+}
+
 describe('Users endpoints (e2e)', () => {
   let ctx: TestAppContext;
   let verifiedUid: string;
@@ -306,6 +370,46 @@ describe('Users endpoints (e2e)', () => {
         .doc(owner.uid)
         .delete()
         .catch(() => undefined);
+    }
+  });
+
+  it('allows phone-verified users to sync profile, create posts, and delete their account', async () => {
+    const server = ctx.app.getHttpServer();
+    const digits = String(Date.now()).slice(-7);
+    const phoneNumber = `+1650${digits}`;
+    const phoneUser = await signInWithPhoneEmulator(phoneNumber);
+
+    try {
+      const syncRes = await request(server)
+        .post('/api/users/sync')
+        .set('Authorization', `Bearer ${phoneUser.idToken}`)
+        .send({ firstName: 'Sam', lastName: 'Phone' })
+        .expect(200);
+
+      const synced = syncRes.body as UserProfileResponse;
+      expect(synced.uid).toBe(phoneUser.uid);
+      expect(synced.email).toBeNull();
+      expect(synced.displayName).toBe('Sam Phone');
+
+      const postRes = await request(server)
+        .post('/api/posts')
+        .set('Authorization', `Bearer ${phoneUser.idToken}`)
+        .send({ title: 'Phone Post', text: 'Created via SMS sign-in' })
+        .expect(201);
+      expect((postRes.body as { authorId: string }).authorId).toBe(
+        phoneUser.uid,
+      );
+
+      await request(server)
+        .delete('/api/users/me')
+        .set('Authorization', `Bearer ${phoneUser.idToken}`)
+        .expect(204);
+    } finally {
+      try {
+        await ctx.firebase.auth.deleteUser(phoneUser.uid);
+      } catch {
+        // Already deleted
+      }
     }
   });
 });

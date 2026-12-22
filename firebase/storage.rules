@@ -5,7 +5,13 @@ service firebase.storage {
     function isVerifiedOwner(uid) {
       return request.auth != null
         && request.auth.uid == uid
-        && request.auth.token.email_verified == true;
+        && (
+          request.auth.token.email_verified == true
+          || (
+            request.auth.token.firebase.sign_in_provider == 'phone'
+            && request.auth.token.phone_number != null
+          )
+        );
     }
 
     function isValidFileName(fileName) {

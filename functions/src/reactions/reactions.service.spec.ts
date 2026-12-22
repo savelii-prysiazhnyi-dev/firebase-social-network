@@ -9,6 +9,8 @@ function makeUser(uid = 'uid-alice'): AuthenticatedUser {
     uid,
     email: `${uid}@example.com`,
     emailVerified: true,
+    phoneNumber: null,
+    isVerified: true,
     displayName: 'Alice',
     photoURL: null,
     signInProvider: 'password',

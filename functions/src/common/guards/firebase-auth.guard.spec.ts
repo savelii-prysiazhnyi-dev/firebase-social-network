@@ -77,6 +77,8 @@ describe('FirebaseAuthGuard', () => {
       uid: 'u1',
       email: 'alice@example.com',
       emailVerified: true,
+      phoneNumber: null,
+      isVerified: true,
       displayName: 'Alice',
       photoURL: 'https://example.com/a.jpg',
       signInProvider: 'google.com',
@@ -171,9 +173,51 @@ describe('FirebaseAuthGuard', () => {
       uid: 'u3',
       email: 'bob@example.com',
       emailVerified: true,
+      phoneNumber: null,
+      isVerified: true,
       displayName: 'Bob Smith',
       photoURL: null,
       signInProvider: 'password',
     });
+  });
+
+  it('allows phone-verified users on protected routes and attaches request.user', async () => {
+    verifyIdToken.mockResolvedValue({
+      uid: 'u-phone',
+      phone_number: '+16505551234',
+      firebase: { sign_in_provider: 'phone' },
+    });
+
+    const req: Partial<AuthenticatedRequest> = {
+      headers: { authorization: 'Bearer phone-token' },
+    };
+
+    await expect(guard.canActivate(createContext(req))).resolves.toBe(true);
+    expect(verifyIdToken).toHaveBeenCalledWith('phone-token', true);
+    expect(req.user).toEqual({
+      uid: 'u-phone',
+      email: null,
+      emailVerified: false,
+      phoneNumber: '+16505551234',
+      isVerified: true,
+      displayName: null,
+      photoURL: null,
+      signInProvider: 'phone',
+    });
+  });
+
+  it('rejects phone provider tokens missing phone_number with 403', async () => {
+    verifyIdToken.mockResolvedValue({
+      uid: 'u-phone-bad',
+      firebase: { sign_in_provider: 'phone' },
+    });
+
+    const req: Partial<AuthenticatedRequest> = {
+      headers: { authorization: 'Bearer bad-phone-token' },
+    };
+
+    await expect(guard.canActivate(createContext(req))).rejects.toThrow(
+      ForbiddenException,
+    );
   });
 });
