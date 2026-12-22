@@ -1,16 +1,20 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
+  type ConfirmationResult,
   createUserWithEmailAndPassword,
   getAdditionalUserInfo,
   GoogleAuthProvider,
+  RecaptchaVerifier,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
+  signInWithPhoneNumber,
   signInWithPopup,
 } from 'firebase/auth';
 import {
   type ChangeEvent,
   type ReactNode,
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -41,6 +45,10 @@ import {
   completeProfileSchema,
   type ForgotPasswordFormValues,
   forgotPasswordSchema,
+  type PhoneNumberFormValues,
+  phoneNumberSchema,
+  type PhoneOtpFormValues,
+  phoneOtpSchema,
   type SignInFormValues,
   signInSchema,
   type SignUpFormValues,
@@ -51,6 +59,7 @@ import type { AuthModalStep } from '../types';
 const TITLES: Record<AuthModalStep, string> = {
   'sign-in': 'Welcome back',
   'sign-up': 'Create your account',
+  'phone-auth': 'Sign in with phone',
   'forgot-password': 'Reset your password',
   'verify-email': 'Check your inbox',
   'complete-profile': 'Finish your profile',
@@ -114,12 +123,44 @@ export function AuthModal() {
   } = useAuth();
 
   const [lastEmail, setLastEmail] = useState('');
+  const [pendingPhone, setPendingPhone] = useState('');
+  const [confirmationResult, setConfirmationResult] =
+    useState<ConfirmationResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const profileSeededRef = useRef(false);
+  const recaptchaRef = useRef<RecaptchaVerifier | null>(null);
+  const recaptchaContainerRef = useRef<HTMLDivElement | null>(null);
+
+  const clearRecaptcha = useCallback(() => {
+    if (recaptchaRef.current) {
+      try {
+        recaptchaRef.current.clear();
+      } catch {
+        // Ignore teardown errors if the container was already unmounted.
+      }
+      recaptchaRef.current = null;
+    }
+    if (recaptchaContainerRef.current) {
+      recaptchaContainerRef.current.innerHTML = '';
+    }
+  }, []);
+
+  const createRecaptchaVerifier = (): RecaptchaVerifier => {
+    clearRecaptcha();
+    const container = recaptchaContainerRef.current;
+    if (!container) {
+      throw new Error('reCAPTCHA container is not mounted');
+    }
+    const verifier = new RecaptchaVerifier(auth, container, {
+      size: 'invisible',
+    });
+    recaptchaRef.current = verifier;
+    return verifier;
+  };
 
   const signInForm = useForm<SignInFormValues>({
     resolver: zodResolver(signInSchema),
@@ -141,6 +182,16 @@ export function AuthModal() {
     defaultValues: { firstName: '', lastName: '', bio: '' },
   });
 
+  const phoneForm = useForm<PhoneNumberFormValues>({
+    resolver: zodResolver(phoneNumberSchema),
+    defaultValues: { phoneNumber: '' },
+  });
+
+  const otpForm = useForm<PhoneOtpFormValues>({
+    resolver: zodResolver(phoneOtpSchema),
+    defaultValues: { code: '' },
+  });
+
   const watchedFirstName = useWatch({
     control: completeProfileForm.control,
     name: 'firstName',
@@ -156,7 +207,13 @@ export function AuthModal() {
     if (authModalStep !== 'complete-profile') {
       profileSeededRef.current = false;
     }
-  }, [authModalStep, authModalOpen]);
+    if (authModalStep !== 'phone-auth' || !authModalOpen) {
+      setConfirmationResult(null);
+      clearRecaptcha();
+    }
+  }, [authModalStep, authModalOpen, clearRecaptcha]);
+
+  useEffect(() => clearRecaptcha, [clearRecaptcha]);
 
   useEffect(() => {
     if (
@@ -164,11 +221,14 @@ export function AuthModal() {
       profile &&
       !profileSeededRef.current
     ) {
-      // Email sign-ups get a placeholder first name derived from the address;
-      // start those users with an empty field instead of "jane.doe42".
+      // Email sign-ups get a placeholder first name derived from the address,
+      // and phone sign-ups default to "User"; start those users with an empty field.
       const derived = profile.email?.split('@')[0]?.slice(0, 60);
       const isPlaceholderName =
-        !profile.lastName && !profile.bio && profile.firstName === derived;
+        !profile.lastName &&
+        !profile.bio &&
+        (profile.firstName === derived ||
+          (!profile.email && profile.firstName === 'User'));
       completeProfileForm.reset({
         firstName: isPlaceholderName ? '' : profile.firstName,
         lastName: profile.lastName,
@@ -212,6 +272,75 @@ export function AuthModal() {
       if (isNewUser) {
         completeProfileForm.reset({
           firstName: synced.firstName,
+          lastName: synced.lastName,
+          bio: synced.bio,
+        });
+        profileSeededRef.current = true;
+        setAuthModalStep('complete-profile');
+      } else {
+        closeAuthModal();
+      }
+    });
+
+  const handleSendPhoneCode = (values: PhoneNumberFormValues) =>
+    run(async () => {
+      try {
+        const verifier = createRecaptchaVerifier();
+        const result = await signInWithPhoneNumber(
+          auth,
+          values.phoneNumber,
+          verifier,
+        );
+        setPendingPhone(values.phoneNumber);
+        setConfirmationResult(result);
+        otpForm.reset({ code: '' });
+        setNotice('Verification code sent.');
+      } catch (err) {
+        clearRecaptcha();
+        throw err;
+      }
+    });
+
+  const handleResendPhoneCode = () =>
+    run(async () => {
+      if (!pendingPhone) return;
+      try {
+        const verifier = createRecaptchaVerifier();
+        const result = await signInWithPhoneNumber(
+          auth,
+          pendingPhone,
+          verifier,
+        );
+        setConfirmationResult(result);
+        otpForm.reset({ code: '' });
+        setNotice('A new verification code has been sent.');
+      } catch (err) {
+        clearRecaptcha();
+        throw err;
+      }
+    });
+
+  const handleVerifyPhoneOtp = (values: PhoneOtpFormValues) =>
+    run(async () => {
+      if (!confirmationResult) {
+        setError('Please request a verification code first.');
+        return;
+      }
+      const cred = await confirmationResult.confirm(values.code);
+      const isNewUser = getAdditionalUserInfo(cred)?.isNewUser === true;
+      const synced = await syncUserProfile({});
+      await refreshProfile();
+      setConfirmationResult(null);
+      clearRecaptcha();
+      otpForm.reset({ code: '' });
+      if (isNewUser) {
+        const isPlaceholder =
+          !synced.email &&
+          !synced.lastName &&
+          !synced.bio &&
+          synced.firstName === 'User';
+        completeProfileForm.reset({
+          firstName: isPlaceholder ? '' : synced.firstName,
           lastName: synced.lastName,
           bio: synced.bio,
         });
@@ -372,16 +501,127 @@ export function AuthModal() {
 
       {(authModalStep === 'sign-in' || authModalStep === 'sign-up') && (
         <>
-          <Button
-            fullWidth
-            disabled={busy}
-            onClick={() => void handleGoogle()}
-            icon={<GoogleMark />}
-          >
-            Continue with Google
-          </Button>
+          <div className="space-y-2">
+            <Button
+              fullWidth
+              disabled={busy}
+              onClick={() => void handleGoogle()}
+              icon={<GoogleMark />}
+            >
+              Continue with Google
+            </Button>
+            <Button
+              fullWidth
+              disabled={busy}
+              onClick={() => switchStep('phone-auth')}
+              icon={<Icon name="phone" size={16} />}
+            >
+              Continue with Phone
+            </Button>
+          </div>
           <Divider>or</Divider>
         </>
+      )}
+
+      {authModalStep === 'phone-auth' && (
+        <div>
+          <div ref={recaptchaContainerRef} />
+          {!confirmationResult ? (
+            <form
+              noValidate
+              onSubmit={e =>
+                void phoneForm.handleSubmit(handleSendPhoneCode)(e)
+              }
+              className="space-y-4"
+            >
+              <p className="text-[13px] leading-relaxed text-text-secondary">
+                Enter your phone number in international format and we will send
+                you a 6-digit SMS code.
+              </p>
+              <TextField
+                label="Phone number"
+                type="tel"
+                autoComplete="tel"
+                placeholder="+16505551234"
+                hint="Include country code, e.g. +16505551234."
+                error={phoneForm.formState.errors.phoneNumber?.message}
+                {...phoneForm.register('phoneNumber')}
+              />
+              <Button type="submit" variant="primary" fullWidth loading={busy}>
+                Send code
+              </Button>
+              <p className="text-center text-[13px]">
+                <TextLink onClick={() => switchStep('sign-in')}>
+                  Back to sign in
+                </TextLink>
+              </p>
+              <SkipLink onClick={skipAuthModal} />
+            </form>
+          ) : (
+            <form
+              noValidate
+              onSubmit={e => void otpForm.handleSubmit(handleVerifyPhoneOtp)(e)}
+              className="space-y-4"
+            >
+              <div className="flex items-start gap-3 rounded-lg border border-border-subtle bg-bg-elevated p-3.5">
+                <Icon
+                  name="phone"
+                  size={18}
+                  className="mt-0.5 text-text-secondary"
+                />
+                <p className="text-[13px] leading-relaxed text-text-secondary">
+                  Enter the 6-digit code sent to{' '}
+                  <span className="font-medium text-text-primary">
+                    {pendingPhone}
+                  </span>
+                  .
+                </p>
+              </div>
+              <TextField
+                label="Verification code"
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                placeholder="123456"
+                error={otpForm.formState.errors.code?.message}
+                {...otpForm.register('code')}
+              />
+              <div className="space-y-2">
+                <Button
+                  type="submit"
+                  variant="primary"
+                  fullWidth
+                  loading={busy}
+                >
+                  Verify and continue
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  fullWidth
+                  disabled={busy}
+                  onClick={() => void handleResendPhoneCode()}
+                >
+                  Resend code
+                </Button>
+              </div>
+              <p className="text-center text-[13px]">
+                <TextLink
+                  onClick={() => {
+                    setConfirmationResult(null);
+                    setError(null);
+                    setNotice(null);
+                    clearRecaptcha();
+                    otpForm.reset({ code: '' });
+                  }}
+                >
+                  Change phone number
+                </TextLink>
+              </p>
+            </form>
+          )}
+        </div>
       )}
 
       {authModalStep === 'sign-in' && (

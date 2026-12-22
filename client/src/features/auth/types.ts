@@ -19,6 +19,7 @@ export interface SyncUserInput {
 export type AuthModalStep =
   | 'sign-in'
   | 'sign-up'
+  | 'phone-auth'
   | 'forgot-password'
   | 'verify-email'
   | 'complete-profile';

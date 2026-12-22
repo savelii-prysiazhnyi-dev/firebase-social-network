@@ -40,3 +40,24 @@ export const completeProfileSchema = z.object({
 });
 
 export type CompleteProfileFormValues = z.infer<typeof completeProfileSchema>;
+
+export const phoneNumberSchema = z.object({
+  phoneNumber: z
+    .string()
+    .trim()
+    .regex(
+      /^\+[1-9]\d{6,14}$/,
+      'Enter a valid phone number in international format (e.g. +16505551234).',
+    ),
+});
+
+export type PhoneNumberFormValues = z.infer<typeof phoneNumberSchema>;
+
+export const phoneOtpSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, 'Enter the 6-digit verification code.'),
+});
+
+export type PhoneOtpFormValues = z.infer<typeof phoneOtpSchema>;

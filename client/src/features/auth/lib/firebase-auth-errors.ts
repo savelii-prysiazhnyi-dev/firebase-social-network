@@ -17,6 +17,19 @@ const FIREBASE_ERROR_MAP: Record<string, string> = {
     'For security, please sign out and sign back in before retrying.',
   'auth/network-request-failed':
     'Network error. Please check your connection and try again.',
+  'auth/invalid-phone-number':
+    'Enter a valid phone number in international format (e.g. +16505551234).',
+  'auth/missing-phone-number': 'Please enter your phone number.',
+  'auth/quota-exceeded':
+    'SMS verification limit reached. Please try again later.',
+  'auth/invalid-verification-code':
+    'Incorrect verification code. Please check and try again.',
+  'auth/code-expired':
+    'Verification code has expired. Please request a new code.',
+  'auth/captcha-check-failed':
+    'Security verification failed. Please try again.',
+  'auth/operation-not-allowed':
+    'Phone sign-in is not currently enabled for this app.',
 };
 
 export function formatAuthError(error: unknown): string {

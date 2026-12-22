@@ -229,7 +229,7 @@ export function Sidebar({ onNewPostClick }: SidebarProps) {
                 {displayName}
               </span>
               <span className="block truncate text-xs leading-tight text-text-muted">
-                {firebaseUser.email}
+                {firebaseUser.email ?? firebaseUser.phoneNumber}
               </span>
             </span>
           </Link>

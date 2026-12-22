@@ -31,4 +31,20 @@ describe('formatAuthError', () => {
     });
     expect(formatAuthError(err)).toBe('First name is required');
   });
+
+  it('maps Firebase Phone Auth error codes to friendly messages', () => {
+    expect(
+      formatAuthError(
+        new FirebaseError('auth/invalid-verification-code', 'raw'),
+      ),
+    ).toBe('Incorrect verification code. Please check and try again.');
+    expect(formatAuthError(new FirebaseError('auth/code-expired', 'raw'))).toBe(
+      'Verification code has expired. Please request a new code.',
+    );
+    expect(
+      formatAuthError(new FirebaseError('auth/invalid-phone-number', 'raw')),
+    ).toBe(
+      'Enter a valid phone number in international format (e.g. +16505551234).',
+    );
+  });
 });

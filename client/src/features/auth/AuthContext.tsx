@@ -58,6 +58,15 @@ function markSkippedGuestModal(): void {
   }
 }
 
+function isUserVerified(user: User | null): boolean {
+  if (!user) return false;
+  if (user.emailVerified) return true;
+  return Boolean(
+    user.phoneNumber &&
+    user.providerData.some(provider => provider.providerId === 'phone'),
+  );
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
@@ -92,14 +101,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setAuthModalStep('sign-up');
       setAuthModalPrompt(null);
       setAuthModalOpen(true);
-    } else if (firebaseUser && !firebaseUser.emailVerified) {
+    } else if (firebaseUser && !isUserVerified(firebaseUser)) {
       setAuthModalStep('verify-email');
       setAuthModalPrompt(null);
       setAuthModalOpen(true);
     }
   }, [firebaseUser, isAuthLoading, initialGuestCheckDone]);
 
-  const isVerified = Boolean(firebaseUser?.emailVerified);
+  const isVerified = isUserVerified(firebaseUser);
 
   const profileQuery = useQuery({
     queryKey: [...MY_PROFILE_QUERY_KEY, firebaseUser?.uid ?? 'anon'],
@@ -135,7 +144,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         openAuthModal('sign-in', prompt);
         return false;
       }
-      if (!firebaseUser.emailVerified) {
+      if (!isUserVerified(firebaseUser)) {
         openAuthModal('verify-email', 'Please verify your email to continue.');
         return false;
       }
