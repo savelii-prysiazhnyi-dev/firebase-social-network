@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthenticatedUser } from '../common/types/authenticated-user.type.js';
 import type { UserProfileResponse } from './dto/user.schemas.js';
 import type { UsersRepository } from './users.repository.js';
+import type { RealtimeService } from '../realtime/realtime.service.js';
 import { UsersService } from './users.service.js';
 
 const mockUser: AuthenticatedUser = {
@@ -38,6 +39,9 @@ describe('UsersService', () => {
     deleteStorageObject: ReturnType<typeof vi.fn>;
     deleteUserCascade: ReturnType<typeof vi.fn>;
   };
+  let realtime: {
+    cleanupUserRealtimeData: ReturnType<typeof vi.fn>;
+  };
   let service: UsersService;
 
   beforeEach(() => {
@@ -49,7 +53,13 @@ describe('UsersService', () => {
       deleteStorageObject: vi.fn().mockResolvedValue(undefined),
       deleteUserCascade: vi.fn().mockResolvedValue(undefined),
     };
-    service = new UsersService(repo as unknown as UsersRepository);
+    realtime = {
+      cleanupUserRealtimeData: vi.fn().mockResolvedValue(undefined),
+    };
+    service = new UsersService(
+      repo as unknown as UsersRepository,
+      realtime as unknown as RealtimeService,
+    );
   });
 
   it('syncProfile creates a profile by splitting Google displayName when none exists', async () => {
@@ -163,8 +173,9 @@ describe('UsersService', () => {
     );
   });
 
-  it('deleteMyAccount delegates to deleteUserCascade', async () => {
+  it('deleteMyAccount delegates to deleteUserCascade and cleans up RTDB data', async () => {
     await service.deleteMyAccount(mockUser);
     expect(repo.deleteUserCascade).toHaveBeenCalledWith('uid-1');
+    expect(realtime.cleanupUserRealtimeData).toHaveBeenCalledWith('uid-1');
   });
 });

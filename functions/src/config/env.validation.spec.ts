@@ -130,6 +130,40 @@ describe('validateEnv', () => {
     });
     expect(env.FIREBASE_PROJECT_ID).toBe('demo-twitter-app');
     expect(env.FIREBASE_STORAGE_BUCKET).toBeUndefined();
+    expect(env.FIREBASE_DATABASE_URL).toBeUndefined();
+  });
+
+  it('derives FIREBASE_DATABASE_URL from FIREBASE_CONFIG or emulator host and rejects RTDB emulator in prod', () => {
+    const prodEnv = validateEnv({
+      NODE_ENV: 'production',
+      CORS_ORIGINS: 'https://fir-twitter-clone-b9201.web.app',
+      FIREBASE_CONFIG: JSON.stringify({
+        projectId: 'fir-twitter-clone-b9201',
+        databaseURL:
+          'https://fir-twitter-clone-b9201-default-rtdb.europe-west1.firebasedatabase.app',
+      }),
+    });
+    expect(prodEnv.FIREBASE_DATABASE_URL).toBe(
+      'https://fir-twitter-clone-b9201-default-rtdb.europe-west1.firebasedatabase.app',
+    );
+
+    resetValidatedEnvCache();
+    const emuEnv = validateEnv({
+      FIREBASE_DATABASE_EMULATOR_HOST: '127.0.0.1:9000',
+    });
+    expect(emuEnv.FIREBASE_DATABASE_URL).toBe(
+      'https://demo-twitter-app-default-rtdb.firebaseio.com',
+    );
+
+    resetValidatedEnvCache();
+    expect(() =>
+      validateEnv({
+        NODE_ENV: 'production',
+        FIREBASE_PROJECT_ID: 'my-prod-project',
+        CORS_ORIGINS: 'https://app.example.com',
+        FIREBASE_DATABASE_EMULATOR_HOST: '127.0.0.1:9000',
+      }),
+    ).toThrow(/FIREBASE_DATABASE_EMULATOR_HOST/);
   });
 });
 

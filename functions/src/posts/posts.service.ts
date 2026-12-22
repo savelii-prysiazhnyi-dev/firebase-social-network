@@ -22,12 +22,16 @@ import {
   type UpdatePostRecord,
 } from './posts.repository.js';
 import { buildSearchTokens } from './utils/search-tokens.util.js';
+import { RealtimeService } from '../realtime/realtime.service.js';
 
 const POST_FILE_SEGMENT_REGEX = /^[a-zA-Z0-9._-]+$/;
 
 @Injectable()
 export class PostsService {
-  constructor(private readonly postsRepository: PostsRepository) {}
+  constructor(
+    private readonly postsRepository: PostsRepository,
+    private readonly realtimeService: RealtimeService,
+  ) {}
 
   async createPost(
     user: AuthenticatedUser,
@@ -64,6 +68,8 @@ export class PostsService {
       searchTokens: buildSearchTokens(input.title, input.text),
       createdAtMs,
     });
+
+    await this.realtimeService.publishNewPostSignal(user.uid);
 
     const authors = await this.postsRepository.findAuthorsByUids([user.uid]);
     const author = authors.get(user.uid) ?? {

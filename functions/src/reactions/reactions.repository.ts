@@ -8,6 +8,12 @@ import type { ReactionMutationResponse } from './dto/reaction.schemas.js';
 const POSTS_COLLECTION = 'posts';
 const REACTIONS_SUBCOLLECTION = 'reactions';
 
+export interface SetReactionResult {
+  response: ReactionMutationResponse;
+  postAuthorId: string | null;
+  changed: boolean;
+}
+
 @Injectable()
 export class ReactionsRepository {
   constructor(private readonly firebase: FirebaseAdminService) {}
@@ -16,7 +22,7 @@ export class ReactionsRepository {
     postId: string,
     uid: string,
     type: PostReactionType,
-  ): Promise<ReactionMutationResponse> {
+  ): Promise<SetReactionResult> {
     const db = this.firebase.firestore;
     const postRef = db.collection(POSTS_COLLECTION).doc(postId);
     const reactionRef = postRef.collection(REACTIONS_SUBCOLLECTION).doc(uid);
@@ -32,6 +38,10 @@ export class ReactionsRepository {
       }
 
       const postData = postSnap.data() ?? {};
+      const postAuthorId =
+        typeof postData.authorId === 'string' && postData.authorId
+          ? postData.authorId
+          : null;
       const likesCount = this.toCount(postData.likesCount);
       const dislikesCount = this.toCount(postData.dislikesCount);
       const commentsCount = this.toCount(postData.commentsCount);
@@ -52,11 +62,15 @@ export class ReactionsRepository {
 
       if (previousType === type) {
         return {
-          postId,
-          myReaction: type,
-          likesCount,
-          dislikesCount,
-          hotScore: currentHotScore,
+          response: {
+            postId,
+            myReaction: type,
+            likesCount,
+            dislikesCount,
+            hotScore: currentHotScore,
+          },
+          postAuthorId,
+          changed: false,
         };
       }
 
@@ -101,11 +115,15 @@ export class ReactionsRepository {
       });
 
       return {
-        postId,
-        myReaction: type,
-        likesCount: nextLikes,
-        dislikesCount: nextDislikes,
-        hotScore: nextHotScore,
+        response: {
+          postId,
+          myReaction: type,
+          likesCount: nextLikes,
+          dislikesCount: nextDislikes,
+          hotScore: nextHotScore,
+        },
+        postAuthorId,
+        changed: true,
       };
     });
   }

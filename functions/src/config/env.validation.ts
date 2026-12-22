@@ -4,11 +4,13 @@ const EMULATOR_HOST_KEYS = [
   'FIREBASE_AUTH_EMULATOR_HOST',
   'FIRESTORE_EMULATOR_HOST',
   'FIREBASE_STORAGE_EMULATOR_HOST',
+  'FIREBASE_DATABASE_EMULATOR_HOST',
 ] as const;
 
 interface ParsedFirebaseConfig {
   projectId?: string;
   storageBucket?: string;
+  databaseURL?: string;
 }
 
 function parseFirebaseConfig(raw?: string): ParsedFirebaseConfig {
@@ -29,6 +31,10 @@ function parseFirebaseConfig(raw?: string): ParsedFirebaseConfig {
       storageBucket:
         typeof record.storageBucket === 'string' && record.storageBucket.trim()
           ? record.storageBucket.trim()
+          : undefined,
+      databaseURL:
+        typeof record.databaseURL === 'string' && record.databaseURL.trim()
+          ? record.databaseURL.trim()
           : undefined,
     };
   } catch {
@@ -58,6 +64,7 @@ const envSchema = z
     FIREBASE_AUTH_EMULATOR_HOST: z.string().optional(),
     FIRESTORE_EMULATOR_HOST: z.string().optional(),
     FIREBASE_STORAGE_EMULATOR_HOST: z.string().optional(),
+    FIREBASE_DATABASE_EMULATOR_HOST: z.string().optional(),
     PORT: z.preprocess(val => {
       if (typeof val === 'number' && Number.isInteger(val) && val > 0) {
         return val;
@@ -76,23 +83,31 @@ const envSchema = z
     FIREBASE_PROJECT_ID: z.string().optional(),
     GCLOUD_PROJECT: z.string().optional(),
     FIREBASE_STORAGE_BUCKET: z.string().optional(),
+    FIREBASE_DATABASE_URL: z.string().optional(),
   })
   .transform(data => {
     const nodeEnv =
       data.NODE_ENV ??
       (isProductionRuntime(data) ? 'production' : 'development');
     const fbConfig = parseFirebaseConfig(data.FIREBASE_CONFIG);
+    const projectId =
+      data.FIREBASE_PROJECT_ID ??
+      data.GCLOUD_PROJECT ??
+      fbConfig.projectId ??
+      'demo-twitter-app';
 
     return {
       ...data,
       NODE_ENV: nodeEnv,
-      FIREBASE_PROJECT_ID:
-        data.FIREBASE_PROJECT_ID ??
-        data.GCLOUD_PROJECT ??
-        fbConfig.projectId ??
-        'demo-twitter-app',
+      FIREBASE_PROJECT_ID: projectId,
       FIREBASE_STORAGE_BUCKET:
         data.FIREBASE_STORAGE_BUCKET ?? fbConfig.storageBucket,
+      FIREBASE_DATABASE_URL:
+        data.FIREBASE_DATABASE_URL ??
+        fbConfig.databaseURL ??
+        (data.FIREBASE_DATABASE_EMULATOR_HOST
+          ? `https://${projectId}-default-rtdb.firebaseio.com`
+          : undefined),
     };
   })
   .superRefine((data, ctx) => {

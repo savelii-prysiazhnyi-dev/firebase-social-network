@@ -10,6 +10,7 @@ import { FirebaseAdminModule } from './firebase/firebase-admin.module.js';
 import { HealthModule } from './health/health.module.js';
 import { PostsModule } from './posts/posts.module.js';
 import { ReactionsModule } from './reactions/reactions.module.js';
+import { RealtimeModule } from './realtime/realtime.module.js';
 import { UsersModule } from './users/users.module.js';
 
 @Module({
@@ -26,6 +27,7 @@ import { UsersModule } from './users/users.module.js';
       },
     ]),
     FirebaseAdminModule,
+    RealtimeModule,
     HealthModule,
     UsersModule,
     PostsModule,

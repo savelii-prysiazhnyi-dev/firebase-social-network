@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { AuthenticatedUser } from '../common/types/authenticated-user.type.js';
+import { RealtimeService } from '../realtime/realtime.service.js';
 import type {
   PublicUserProfileResponse,
   SyncUserInput,
@@ -16,7 +17,10 @@ const AVATAR_FILE_SEGMENT_REGEX = /^[a-zA-Z0-9._-]+$/;
 
 @Injectable()
 export class UsersService {
-  constructor(private readonly usersRepository: UsersRepository) {}
+  constructor(
+    private readonly usersRepository: UsersRepository,
+    private readonly realtimeService: RealtimeService,
+  ) {}
 
   async syncProfile(
     user: AuthenticatedUser,
@@ -143,6 +147,7 @@ export class UsersService {
 
   async deleteMyAccount(user: AuthenticatedUser): Promise<void> {
     await this.usersRepository.deleteUserCascade(user.uid);
+    await this.realtimeService.cleanupUserRealtimeData(user.uid);
   }
 
   private assertValidAvatarStoragePath(uid: string, path: string): void {

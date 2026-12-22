@@ -37,6 +37,12 @@ export interface PaginatedCommentRecords {
   nextCursor: string | null;
 }
 
+export interface CreateCommentResult {
+  record: CommentRecord;
+  postAuthorId: string | null;
+  parentCommentAuthorId: string | null;
+}
+
 interface CommentCursorPayload {
   createdAtMs: number;
   id: string;
@@ -59,7 +65,7 @@ export class CommentsRepository {
     authorId: string;
     text: string;
     parentCommentId: string | null;
-  }): Promise<CommentRecord> {
+  }): Promise<CreateCommentResult> {
     const { postId, authorId, text, parentCommentId } = params;
     const db = this.firebase.firestore;
     const postRef = db.collection(POSTS_COLLECTION).doc(postId);
@@ -74,6 +80,7 @@ export class CommentsRepository {
       }
 
       let parentRepliesCount = 0;
+      let parentCommentAuthorId: string | null = null;
       if (parentRef) {
         const parentSnap = await tx.get(parentRef);
         if (!parentSnap.exists) {
@@ -89,9 +96,17 @@ export class CommentsRepository {
           throw new BadRequestException('Cannot reply to a deleted comment');
         }
         parentRepliesCount = this.toCount(parentData.repliesCount);
+        parentCommentAuthorId =
+          typeof parentData.authorId === 'string' && parentData.authorId
+            ? parentData.authorId
+            : null;
       }
 
       const postData = postSnap.data() ?? {};
+      const postAuthorId =
+        typeof postData.authorId === 'string' && postData.authorId
+          ? postData.authorId
+          : null;
       const likesCount = this.toCount(postData.likesCount);
       const dislikesCount = this.toCount(postData.dislikesCount);
       const commentsCount = this.toCount(postData.commentsCount);
@@ -133,17 +148,21 @@ export class CommentsRepository {
 
       const iso = now.toDate().toISOString();
       return {
-        id: commentRef.id,
-        postId,
-        authorId,
-        text,
-        parentCommentId,
-        repliesCount: 0,
-        isEdited: false,
-        isDeleted: false,
-        createdAtMs,
-        createdAt: iso,
-        updatedAt: iso,
+        record: {
+          id: commentRef.id,
+          postId,
+          authorId,
+          text,
+          parentCommentId,
+          repliesCount: 0,
+          isEdited: false,
+          isDeleted: false,
+          createdAtMs,
+          createdAt: iso,
+          updatedAt: iso,
+        },
+        postAuthorId,
+        parentCommentAuthorId,
       };
     });
   }

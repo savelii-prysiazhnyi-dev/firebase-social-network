@@ -102,6 +102,7 @@ describe('Firebase Security Rules (e2e)', () => {
   const projectId = process.env.GCLOUD_PROJECT || 'demo-twitter-app';
   const firestoreHost = process.env.FIRESTORE_EMULATOR_HOST;
   const storageHost = process.env.FIREBASE_STORAGE_EMULATOR_HOST;
+  const rtdbHost = process.env.FIREBASE_DATABASE_EMULATOR_HOST;
 
   beforeAll(async () => {
     ctx = await createTestApp();
@@ -325,5 +326,122 @@ describe('Firebase Security Rules (e2e)', () => {
         // Ignore
       }
     }
+  });
+
+  it('enforces Realtime Database rules for status, feed, notifications, and typing', async () => {
+    expect(rtdbHost).toBeTruthy();
+    const ns = `${projectId}-default-rtdb`;
+    const rtdbFetch = (
+      path: string,
+      opts: { method?: string; token?: string; body?: unknown } = {},
+    ) => {
+      const authParam = opts.token
+        ? `&auth=${encodeURIComponent(opts.token)}`
+        : '';
+      return fetch(`http://${rtdbHost}/${path}.json?ns=${ns}${authParam}`, {
+        method: opts.method ?? 'GET',
+        ...(opts.body !== undefined
+          ? {
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(opts.body),
+            }
+          : {}),
+      });
+    };
+
+    // 1. status/$uid: owner valid write succeeds, invalid state/extra key/cross-user denied, public read succeeds
+    const ownStatusOk = await rtdbFetch(`status/${verifiedUid}`, {
+      method: 'PUT',
+      token: verifiedToken,
+      body: { state: 'online', lastChanged: Date.now() },
+    });
+    expect(ownStatusOk.status).toBe(200);
+
+    const publicStatusRead = await rtdbFetch(`status/${verifiedUid}`);
+    expect(publicStatusRead.status).toBe(200);
+
+    const crossStatusWrite = await rtdbFetch(`status/${unverifiedUid}`, {
+      method: 'PUT',
+      token: verifiedToken,
+      body: { state: 'online', lastChanged: Date.now() },
+    });
+    expect(crossStatusWrite.status).toBe(401);
+
+    const invalidStatusWrite = await rtdbFetch(`status/${verifiedUid}`, {
+      method: 'PUT',
+      token: verifiedToken,
+      body: { state: 'away', lastChanged: Date.now(), extra: true },
+    });
+    expect(invalidStatusWrite.status).toBe(401);
+
+    // 2. feed: public read succeeds, client write denied
+    const feedRead = await rtdbFetch('feed');
+    expect(feedRead.status).toBe(200);
+
+    const feedWrite = await rtdbFetch('feed', {
+      method: 'PUT',
+      token: verifiedToken,
+      body: { latestPostAt: Date.now(), latestPostAuthorId: verifiedUid },
+    });
+    expect(feedWrite.status).toBe(401);
+
+    // 3. notifications/$uid: owner read succeeds, cross-user read & client write denied
+    const ownNotifRead = await rtdbFetch(`notifications/${verifiedUid}`, {
+      token: verifiedToken,
+    });
+    expect(ownNotifRead.status).toBe(200);
+
+    const crossNotifRead = await rtdbFetch(`notifications/${unverifiedUid}`, {
+      token: verifiedToken,
+    });
+    expect(crossNotifRead.status).toBe(401);
+
+    const ownNotifWrite = await rtdbFetch(`notifications/${verifiedUid}`, {
+      method: 'PUT',
+      token: verifiedToken,
+      body: { unreadCount: 0, lastEventAt: Date.now() },
+    });
+    expect(ownNotifWrite.status).toBe(401);
+
+    // 4. typing/$postId/$uid: verified email & phone owners allowed; unverified, cross-user, oversized denied
+    const postId = 'post-rtdb-rules-test';
+    const verifiedTypingOk = await rtdbFetch(
+      `typing/${postId}/${verifiedUid}`,
+      {
+        method: 'PUT',
+        token: verifiedToken,
+        body: { displayName: 'Verified User', updatedAt: Date.now() },
+      },
+    );
+    expect(verifiedTypingOk.status).toBe(200);
+
+    const unverifiedTypingDenied = await rtdbFetch(
+      `typing/${postId}/${unverifiedUid}`,
+      {
+        method: 'PUT',
+        token: unverifiedToken,
+        body: { displayName: 'Unverified User', updatedAt: Date.now() },
+      },
+    );
+    expect(unverifiedTypingDenied.status).toBe(401);
+
+    const oversizedTypingDenied = await rtdbFetch(
+      `typing/${postId}/${verifiedUid}`,
+      {
+        method: 'PUT',
+        token: verifiedToken,
+        body: { displayName: 'x'.repeat(101), updatedAt: Date.now() },
+      },
+    );
+    expect(oversizedTypingDenied.status).toBe(401);
+
+    const deleteTypingOk = await rtdbFetch(`typing/${postId}/${verifiedUid}`, {
+      method: 'DELETE',
+      token: verifiedToken,
+    });
+    expect(deleteTypingOk.status).toBe(200);
+
+    // Clean up status node via Admin SDK
+    await ctx.firebase.database?.ref(`status/${verifiedUid}`).remove();
   });
 });

@@ -1,6 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthenticatedUser } from '../common/types/authenticated-user.type.js';
+import type { RealtimeService } from '../realtime/realtime.service.js';
 import type { ReactionsRepository } from './reactions.repository.js';
 import { ReactionsService } from './reactions.service.js';
 
@@ -22,6 +23,9 @@ describe('ReactionsService', () => {
     setReactionTransactional: ReturnType<typeof vi.fn>;
     removeReactionTransactional: ReturnType<typeof vi.fn>;
   };
+  let realtime: {
+    incrementUnreadNotifications: ReturnType<typeof vi.fn>;
+  };
   let service: ReactionsService;
 
   beforeEach(() => {
@@ -29,10 +33,16 @@ describe('ReactionsService', () => {
       setReactionTransactional: vi.fn(),
       removeReactionTransactional: vi.fn(),
     };
-    service = new ReactionsService(repo as unknown as ReactionsRepository);
+    realtime = {
+      incrementUnreadNotifications: vi.fn().mockResolvedValue(undefined),
+    };
+    service = new ReactionsService(
+      repo as unknown as ReactionsRepository,
+      realtime as unknown as RealtimeService,
+    );
   });
 
-  it('delegates setReaction to transactional repository method', async () => {
+  it('delegates setReaction and notifies post author when reacting to another user post', async () => {
     const expected = {
       postId: 'post-1',
       myReaction: 'like' as const,
@@ -40,9 +50,13 @@ describe('ReactionsService', () => {
       dislikesCount: 0,
       hotScore: 39000,
     };
-    repo.setReactionTransactional.mockResolvedValue(expected);
+    repo.setReactionTransactional.mockResolvedValue({
+      response: expected,
+      postAuthorId: 'uid-bob',
+      changed: true,
+    });
 
-    const res = await service.setReaction(makeUser(), 'post-1', {
+    const res = await service.setReaction(makeUser('uid-alice'), 'post-1', {
       type: 'like',
     });
 
@@ -52,6 +66,40 @@ describe('ReactionsService', () => {
       'uid-alice',
       'like',
     );
+    expect(realtime.incrementUnreadNotifications).toHaveBeenCalledWith(
+      'uid-bob',
+    );
+  });
+
+  it('does not self-notify or notify on idempotent reaction repeats', async () => {
+    const expected = {
+      postId: 'post-1',
+      myReaction: 'like' as const,
+      likesCount: 1,
+      dislikesCount: 0,
+      hotScore: 39000,
+    };
+    repo.setReactionTransactional.mockResolvedValueOnce({
+      response: expected,
+      postAuthorId: 'uid-alice',
+      changed: true,
+    });
+
+    await service.setReaction(makeUser('uid-alice'), 'post-1', {
+      type: 'like',
+    });
+    expect(realtime.incrementUnreadNotifications).not.toHaveBeenCalled();
+
+    repo.setReactionTransactional.mockResolvedValueOnce({
+      response: expected,
+      postAuthorId: 'uid-bob',
+      changed: false,
+    });
+
+    await service.setReaction(makeUser('uid-alice'), 'post-1', {
+      type: 'like',
+    });
+    expect(realtime.incrementUnreadNotifications).not.toHaveBeenCalled();
   });
 
   it('delegates removeReaction and propagates NotFoundException', async () => {

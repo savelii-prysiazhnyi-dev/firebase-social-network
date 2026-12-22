@@ -5,6 +5,7 @@ import type {
   CommentRecord,
   CommentsRepository,
 } from './comments.repository.js';
+import type { RealtimeService } from '../realtime/realtime.service.js';
 import { CommentsService } from './comments.service.js';
 
 function makeUser(uid = 'uid-alice'): AuthenticatedUser {
@@ -46,6 +47,9 @@ describe('CommentsService', () => {
     deleteOwnedTransactional: ReturnType<typeof vi.fn>;
     findAuthorsByUids: ReturnType<typeof vi.fn>;
   };
+  let realtime: {
+    incrementUnreadNotifications: ReturnType<typeof vi.fn>;
+  };
   let service: CommentsService;
 
   beforeEach(() => {
@@ -66,7 +70,13 @@ describe('CommentsService', () => {
           ]),
         ),
     };
-    service = new CommentsService(repo as unknown as CommentsRepository);
+    realtime = {
+      incrementUnreadNotifications: vi.fn().mockResolvedValue(undefined),
+    };
+    service = new CommentsService(
+      repo as unknown as CommentsRepository,
+      realtime as unknown as RealtimeService,
+    );
   });
 
   it('throws NotFoundException when listing comments for a missing post', async () => {
@@ -100,11 +110,16 @@ describe('CommentsService', () => {
     expect(repo.findAuthorsByUids).toHaveBeenCalledWith(['uid-alice']);
   });
 
-  it('creates a comment and hydrates author', async () => {
-    repo.createTransactional.mockResolvedValue(makeComment());
+  it('creates a comment, hydrates author, and notifies unique non-self recipients', async () => {
+    repo.createTransactional.mockResolvedValue({
+      record: makeComment({ parentCommentId: 'parent-1' }),
+      postAuthorId: 'uid-bob',
+      parentCommentAuthorId: 'uid-carol',
+    });
 
-    const res = await service.createComment(makeUser(), 'post-1', {
+    const res = await service.createComment(makeUser('uid-alice'), 'post-1', {
       text: 'Nice post!',
+      parentCommentId: 'parent-1',
     });
 
     expect(res.id).toBe('comment-1');
@@ -113,8 +128,15 @@ describe('CommentsService', () => {
       postId: 'post-1',
       authorId: 'uid-alice',
       text: 'Nice post!',
-      parentCommentId: null,
+      parentCommentId: 'parent-1',
     });
+    expect(realtime.incrementUnreadNotifications).toHaveBeenCalledTimes(2);
+    expect(realtime.incrementUnreadNotifications).toHaveBeenCalledWith(
+      'uid-bob',
+    );
+    expect(realtime.incrementUnreadNotifications).toHaveBeenCalledWith(
+      'uid-carol',
+    );
   });
 
   it('delegates update and delete to repository', async () => {

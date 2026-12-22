@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { AuthenticatedUser } from '../common/types/authenticated-user.type.js';
 import type { PostAuthorSummary } from '../posts/dto/post.schemas.js';
+import { RealtimeService } from '../realtime/realtime.service.js';
 import {
   type CommentRecord,
   CommentsRepository,
@@ -15,7 +16,10 @@ import type {
 
 @Injectable()
 export class CommentsService {
-  constructor(private readonly commentsRepository: CommentsRepository) {}
+  constructor(
+    private readonly commentsRepository: CommentsRepository,
+    private readonly realtimeService: RealtimeService,
+  ) {}
 
   async listComments(
     postId: string,
@@ -58,12 +62,26 @@ export class CommentsService {
     postId: string,
     input: CreateCommentInput,
   ): Promise<CommentResponse> {
-    const record = await this.commentsRepository.createTransactional({
-      postId,
-      authorId: user.uid,
-      text: input.text,
-      parentCommentId: input.parentCommentId ?? null,
-    });
+    const { record, postAuthorId, parentCommentAuthorId } =
+      await this.commentsRepository.createTransactional({
+        postId,
+        authorId: user.uid,
+        text: input.text,
+        parentCommentId: input.parentCommentId ?? null,
+      });
+
+    const recipientUids = new Set<string>();
+    if (postAuthorId && postAuthorId !== user.uid) {
+      recipientUids.add(postAuthorId);
+    }
+    if (parentCommentAuthorId && parentCommentAuthorId !== user.uid) {
+      recipientUids.add(parentCommentAuthorId);
+    }
+    await Promise.all(
+      [...recipientUids].map(recipientUid =>
+        this.realtimeService.incrementUnreadNotifications(recipientUid),
+      ),
+    );
 
     const authors = await this.commentsRepository.findAuthorsByUids([user.uid]);
     const author = authors.get(user.uid) ?? {

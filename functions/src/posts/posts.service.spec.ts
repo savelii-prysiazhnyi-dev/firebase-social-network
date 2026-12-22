@@ -6,6 +6,7 @@ import {
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthenticatedUser } from '../common/types/authenticated-user.type.js';
 import type { PostRecord, PostsRepository } from './posts.repository.js';
+import type { RealtimeService } from '../realtime/realtime.service.js';
 import { PostsService } from './posts.service.js';
 
 function makeUser(
@@ -56,6 +57,9 @@ describe('PostsService', () => {
     deletePostCascade: ReturnType<typeof vi.fn>;
     deleteStorageObject: ReturnType<typeof vi.fn>;
   };
+  let realtime: {
+    publishNewPostSignal: ReturnType<typeof vi.fn>;
+  };
   let service: PostsService;
 
   beforeEach(() => {
@@ -80,7 +84,13 @@ describe('PostsService', () => {
       deletePostCascade: vi.fn().mockResolvedValue(undefined),
       deleteStorageObject: vi.fn().mockResolvedValue(undefined),
     };
-    service = new PostsService(repo as unknown as PostsRepository);
+    realtime = {
+      publishNewPostSignal: vi.fn().mockResolvedValue(undefined),
+    };
+    service = new PostsService(
+      repo as unknown as PostsRepository,
+      realtime as unknown as RealtimeService,
+    );
   });
 
   it('creates a post with valid photoStoragePath and hydrates author', async () => {
@@ -103,6 +113,7 @@ describe('PostsService', () => {
     expect(res.author.displayName).toBe('Alice');
     expect(res.myReaction).toBeNull();
     expect(repo.create).toHaveBeenCalledTimes(1);
+    expect(realtime.publishNewPostSignal).toHaveBeenCalledWith('uid-alice');
   });
 
   it('rejects cross-user or mismatched postId photoStoragePath on create', async () => {
