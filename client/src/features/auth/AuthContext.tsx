@@ -73,7 +73,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const unsubscribe = onAuthStateChanged(auth, user => {
       const nextUid = user?.uid ?? null;
       if (prevUidRef.current !== undefined && prevUidRef.current !== nextUid) {
-        queryClient.clear();
+        queryClient.removeQueries({ type: 'inactive' });
+        void queryClient.resetQueries();
       }
       prevUidRef.current = nextUid;
       setFirebaseUser(user);
@@ -160,7 +161,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     markSkippedGuestModal();
     await firebaseSignOut(auth);
-    queryClient.clear();
+    queryClient.removeQueries({ type: 'inactive' });
+    void queryClient.resetQueries();
     setAuthModalOpen(false);
   }, [queryClient]);
 
