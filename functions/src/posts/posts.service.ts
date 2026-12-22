@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { AuthenticatedUser } from '../common/types/authenticated-user.type.js';
+import { assertTrustedStoragePhotoUrl } from '../common/utils/storage-url.util.js';
 import type {
   CreatePostInput,
   ListPostsQuery,
@@ -45,6 +46,9 @@ export class PostsService {
     const photoStoragePath =
       photoURL === null ? null : (input.photoStoragePath ?? null);
 
+    if (photoURL !== null) {
+      assertTrustedStoragePhotoUrl(photoURL, false);
+    }
     if (photoStoragePath !== null) {
       this.assertValidPostStoragePath(user.uid, postId, photoStoragePath);
     }
@@ -188,6 +192,9 @@ export class PostsService {
       throw new ForbiddenException('You can only edit your own posts');
     }
 
+    if (typeof input.photoURL === 'string') {
+      assertTrustedStoragePhotoUrl(input.photoURL, false);
+    }
     if (
       input.photoStoragePath !== undefined &&
       input.photoStoragePath !== null
@@ -338,6 +345,8 @@ export class PostsService {
     const fileName = path.slice(prefix.length);
     if (
       !fileName ||
+      fileName === '.' ||
+      fileName.length > 128 ||
       fileName.includes('/') ||
       fileName.includes('..') ||
       !POST_FILE_SEGMENT_REGEX.test(fileName)

@@ -1,4 +1,8 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthenticatedUser } from '../common/types/authenticated-user.type.js';
 import type { UserProfileResponse } from './dto/user.schemas.js';
@@ -14,8 +18,9 @@ const mockUser: AuthenticatedUser = {
   phoneNumber: null,
   isVerified: true,
   displayName: 'Bobby Crown',
-  photoURL: 'https://example.com/google.jpg',
+  photoURL: 'https://lh3.googleusercontent.com/google.jpg',
   signInProvider: 'google.com',
+  authTime: Math.floor(Date.now() / 1000),
 };
 
 const baseProfile: UserProfileResponse = {
@@ -25,7 +30,7 @@ const baseProfile: UserProfileResponse = {
   lastName: 'Crown',
   displayName: 'Bobby Crown',
   bio: '',
-  photoURL: 'https://example.com/google.jpg',
+  photoURL: 'https://lh3.googleusercontent.com/google.jpg',
   photoStoragePath: null,
   createdAt: '2026-01-01T00:00:00.000Z',
   updatedAt: '2026-01-01T00:00:00.000Z',
@@ -82,7 +87,7 @@ describe('UsersService', () => {
       lastName: 'Crown',
       displayName: 'Bobby Crown',
       bio: '',
-      photoURL: 'https://example.com/google.jpg',
+      photoURL: 'https://lh3.googleusercontent.com/google.jpg',
       photoStoragePath: null,
     });
     expect(result).toEqual(baseProfile);
@@ -120,16 +125,20 @@ describe('UsersService', () => {
   });
 
   it('updateMyProfile deletes replaced avatar from Storage and syncs Auth profile', async () => {
+    const oldAvatarUrl =
+      'https://firebasestorage.googleapis.com/v0/b/demo.appspot.com/o/old.png';
+    const newAvatarUrl =
+      'https://firebasestorage.googleapis.com/v0/b/demo.appspot.com/o/new.png';
     const existingWithAvatar: UserProfileResponse = {
       ...baseProfile,
-      photoURL: 'https://storage.example.com/old.png',
+      photoURL: oldAvatarUrl,
       photoStoragePath: 'avatars/uid-1/old.png',
     };
     const updatedProfile: UserProfileResponse = {
       ...existingWithAvatar,
       firstName: 'Robert',
       displayName: 'Robert Crown',
-      photoURL: 'https://storage.example.com/new.png',
+      photoURL: newAvatarUrl,
       photoStoragePath: 'avatars/uid-1/new.png',
     };
 
@@ -138,13 +147,13 @@ describe('UsersService', () => {
 
     const result = await service.updateMyProfile(mockUser, {
       firstName: 'Robert',
-      photoURL: 'https://storage.example.com/new.png',
+      photoURL: newAvatarUrl,
       photoStoragePath: 'avatars/uid-1/new.png',
     });
 
     expect(repo.syncAuthProfile).toHaveBeenCalledWith('uid-1', {
       displayName: 'Robert Crown',
-      photoURL: 'https://storage.example.com/new.png',
+      photoURL: newAvatarUrl,
     });
     expect(repo.deleteStorageObject).toHaveBeenCalledWith(
       'avatars/uid-1/old.png',
@@ -166,7 +175,7 @@ describe('UsersService', () => {
       lastName: 'Crown',
       displayName: 'Bobby Crown',
       bio: '',
-      photoURL: 'https://example.com/google.jpg',
+      photoURL: 'https://lh3.googleusercontent.com/google.jpg',
       createdAt: '2026-01-01T00:00:00.000Z',
     });
     expect('email' in pub).toBe(false);
@@ -182,9 +191,22 @@ describe('UsersService', () => {
   });
 
   it('deleteMyAccount delegates to deleteUserCascade and cleans up RTDB and Algolia data', async () => {
-    await service.deleteMyAccount(mockUser);
+    await service.deleteMyAccount({
+      ...mockUser,
+      authTime: Math.floor(Date.now() / 1000),
+    });
     expect(repo.deleteUserCascade).toHaveBeenCalledWith('uid-1');
     expect(realtime.cleanupUserRealtimeData).toHaveBeenCalledWith('uid-1');
     expect(algolia.deletePostsByAuthor).toHaveBeenCalledWith('uid-1');
+  });
+
+  it('deleteMyAccount rejects stale auth_time older than 5 minutes with 403', async () => {
+    await expect(
+      service.deleteMyAccount({
+        ...mockUser,
+        authTime: Math.floor(Date.now() / 1000) - 600,
+      }),
+    ).rejects.toThrow(ForbiddenException);
+    expect(repo.deleteUserCascade).not.toHaveBeenCalled();
   });
 });

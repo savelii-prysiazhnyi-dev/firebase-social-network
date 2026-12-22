@@ -82,6 +82,7 @@ describe('FirebaseAuthGuard', () => {
       displayName: 'Alice',
       photoURL: 'https://example.com/a.jpg',
       signInProvider: 'google.com',
+      authTime: null,
     });
   });
 
@@ -178,6 +179,7 @@ describe('FirebaseAuthGuard', () => {
       displayName: 'Bob Smith',
       photoURL: null,
       signInProvider: 'password',
+      authTime: null,
     });
   });
 
@@ -203,6 +205,7 @@ describe('FirebaseAuthGuard', () => {
       displayName: null,
       photoURL: null,
       signInProvider: 'phone',
+      authTime: null,
     });
   });
 

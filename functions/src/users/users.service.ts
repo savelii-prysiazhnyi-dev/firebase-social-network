@@ -1,9 +1,11 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import type { AuthenticatedUser } from '../common/types/authenticated-user.type.js';
+import { assertTrustedStoragePhotoUrl } from '../common/utils/storage-url.util.js';
 import { RealtimeService } from '../realtime/realtime.service.js';
 import { AlgoliaService } from '../search/algolia.service.js';
 import type {
@@ -15,6 +17,7 @@ import type {
 import { type UpdateUserRecord, UsersRepository } from './users.repository.js';
 
 const AVATAR_FILE_SEGMENT_REGEX = /^[a-zA-Z0-9._-]+$/;
+const DELETE_ACCOUNT_MAX_AUTH_AGE_SECONDS = 300;
 
 @Injectable()
 export class UsersService {
@@ -70,6 +73,9 @@ export class UsersService {
   ): Promise<UserProfileResponse> {
     const current = await this.getMyProfile(user);
 
+    if (typeof input.photoURL === 'string') {
+      assertTrustedStoragePhotoUrl(input.photoURL, true);
+    }
     if (
       input.photoStoragePath !== undefined &&
       input.photoStoragePath !== null
@@ -148,6 +154,16 @@ export class UsersService {
   }
 
   async deleteMyAccount(user: AuthenticatedUser): Promise<void> {
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    if (
+      user.authTime === null ||
+      nowSeconds - user.authTime > DELETE_ACCOUNT_MAX_AUTH_AGE_SECONDS
+    ) {
+      throw new ForbiddenException(
+        'Recent re-authentication is required to delete your account',
+      );
+    }
+
     await this.usersRepository.deleteUserCascade(user.uid);
     await Promise.all([
       this.realtimeService.cleanupUserRealtimeData(user.uid),
@@ -165,6 +181,8 @@ export class UsersService {
     const fileName = path.slice(prefix.length);
     if (
       !fileName ||
+      fileName === '.' ||
+      fileName.length > 128 ||
       fileName.includes('/') ||
       fileName.includes('..') ||
       !AVATAR_FILE_SEGMENT_REGEX.test(fileName)

@@ -18,6 +18,7 @@ function makeUser(uid = 'uid-alice'): AuthenticatedUser {
     displayName: 'Alice',
     photoURL: null,
     signInProvider: 'password',
+    authTime: Math.floor(Date.now() / 1000),
   };
 }
 

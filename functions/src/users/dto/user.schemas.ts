@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isTrustedGoogleAvatarUrl } from '../../common/utils/storage-url.util.js';
 
 const httpUrlSchema = z
   .string()
@@ -28,7 +29,33 @@ export const updateProfileSchema = z
     photoURL: httpUrlSchema.nullable().optional(),
     photoStoragePath: z.string().trim().min(1).max(512).nullable().optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((data, ctx) => {
+    const hasUrl = typeof data.photoURL === 'string';
+    const hasPath = typeof data.photoStoragePath === 'string';
+
+    if (hasUrl && !hasPath && !isTrustedGoogleAvatarUrl(data.photoURL!)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['photoStoragePath'],
+        message: 'photoStoragePath is required when photoURL is provided',
+      });
+    }
+    if (hasPath && !hasUrl) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['photoURL'],
+        message: 'photoURL is required when photoStoragePath is provided',
+      });
+    }
+    if (data.photoURL === null && hasPath) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['photoStoragePath'],
+        message: 'photoStoragePath must be null when clearing photoURL',
+      });
+    }
+  });
 
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
 

@@ -11,6 +11,36 @@ const httpUrlSchema = z
     { message: 'photoURL must use http or https protocol' },
   );
 
+function validatePhotoPairing(
+  data: { photoURL?: string | null; photoStoragePath?: string | null },
+  ctx: z.RefinementCtx,
+): void {
+  const hasUrl = typeof data.photoURL === 'string';
+  const hasPath = typeof data.photoStoragePath === 'string';
+
+  if (hasUrl && !hasPath) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['photoStoragePath'],
+      message: 'photoStoragePath is required when photoURL is provided',
+    });
+  }
+  if (hasPath && !hasUrl) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['photoURL'],
+      message: 'photoURL is required when photoStoragePath is provided',
+    });
+  }
+  if (data.photoURL === null && hasPath) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['photoStoragePath'],
+      message: 'photoStoragePath must be null when clearing photoURL',
+    });
+  }
+}
+
 export const createPostSchema = z
   .object({
     id: z
@@ -23,7 +53,8 @@ export const createPostSchema = z
     photoURL: httpUrlSchema.nullable().optional(),
     photoStoragePath: z.string().trim().min(1).max(512).nullable().optional(),
   })
-  .strict();
+  .strict()
+  .superRefine(validatePhotoPairing);
 
 export type CreatePostInput = z.infer<typeof createPostSchema>;
 
@@ -34,7 +65,8 @@ export const updatePostSchema = z
     photoURL: httpUrlSchema.nullable().optional(),
     photoStoragePath: z.string().trim().min(1).max(512).nullable().optional(),
   })
-  .strict();
+  .strict()
+  .superRefine(validatePhotoPairing);
 
 export type UpdatePostInput = z.infer<typeof updatePostSchema>;
 

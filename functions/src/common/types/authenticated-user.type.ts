@@ -9,6 +9,7 @@ export interface AuthenticatedUser {
   displayName: string | null;
   photoURL: string | null;
   signInProvider: string | null;
+  authTime: number | null;
 }
 
 export type AuthenticatedRequest = RequestWithId & {

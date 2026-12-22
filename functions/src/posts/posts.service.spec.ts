@@ -22,6 +22,7 @@ function makeUser(
     displayName: 'Alice',
     photoURL: null,
     signInProvider: 'password',
+    authTime: Math.floor(Date.now() / 1000),
     ...overrides,
   };
 }
@@ -110,9 +111,11 @@ describe('PostsService', () => {
   });
 
   it('creates a post with valid photoStoragePath and hydrates author', async () => {
+    const validPhotoUrl =
+      'https://firebasestorage.googleapis.com/v0/b/demo.appspot.com/o/pic.jpg';
     const record = makeRecord({
       id: 'post-custom-1',
-      photoURL: 'https://example.com/photo.jpg',
+      photoURL: validPhotoUrl,
       photoStoragePath: 'posts/uid-alice/post-custom-1/pic.jpg',
     });
     repo.create.mockResolvedValue(record);
@@ -121,7 +124,7 @@ describe('PostsService', () => {
       id: 'post-custom-1',
       title: 'Hello Chirp',
       text: 'First post!',
-      photoURL: 'https://example.com/photo.jpg',
+      photoURL: validPhotoUrl,
       photoStoragePath: 'posts/uid-alice/post-custom-1/pic.jpg',
     });
 
@@ -132,13 +135,16 @@ describe('PostsService', () => {
     expect(realtime.publishNewPostSignal).toHaveBeenCalledWith('uid-alice');
   });
 
-  it('rejects cross-user or mismatched postId photoStoragePath on create', async () => {
+  it('rejects cross-user, mismatched postId, or untrusted photoURL on create', async () => {
+    const validPhotoUrl =
+      'https://firebasestorage.googleapis.com/v0/b/demo.appspot.com/o/pic.jpg';
+
     await expect(
       service.createPost(makeUser(), {
         id: 'post-custom-1',
         title: 'Bad path',
         text: 'Trying another user path',
-        photoURL: 'https://example.com/photo.jpg',
+        photoURL: validPhotoUrl,
         photoStoragePath: 'posts/uid-bob/post-custom-1/pic.jpg',
       }),
     ).rejects.toBeInstanceOf(BadRequestException);
@@ -148,8 +154,18 @@ describe('PostsService', () => {
         id: 'post-custom-1',
         title: 'Bad path',
         text: 'Trying path traversal',
-        photoURL: 'https://example.com/photo.jpg',
+        photoURL: validPhotoUrl,
         photoStoragePath: 'posts/uid-alice/post-custom-1/../evil.jpg',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    await expect(
+      service.createPost(makeUser(), {
+        id: 'post-custom-1',
+        title: 'Bad URL',
+        text: 'Trying external tracker URL',
+        photoURL: 'https://evil-tracker.example.com/pixel.png',
+        photoStoragePath: 'posts/uid-alice/post-custom-1/pic.png',
       }),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
@@ -163,19 +179,23 @@ describe('PostsService', () => {
   });
 
   it('deletes replaced storage photo on update', async () => {
+    const oldUrl =
+      'https://firebasestorage.googleapis.com/v0/b/demo.appspot.com/o/old.jpg';
+    const newUrl =
+      'https://firebasestorage.googleapis.com/v0/b/demo.appspot.com/o/new.jpg';
     const existing = makeRecord({
-      photoURL: 'https://example.com/old.jpg',
+      photoURL: oldUrl,
       photoStoragePath: 'posts/uid-alice/post-12345678/old.jpg',
     });
     const updated = makeRecord({
-      photoURL: 'https://example.com/new.jpg',
+      photoURL: newUrl,
       photoStoragePath: 'posts/uid-alice/post-12345678/new.jpg',
     });
     repo.findById.mockResolvedValue(existing);
     repo.update.mockResolvedValue(updated);
 
     const res = await service.updatePost(makeUser(), existing.id, {
-      photoURL: 'https://example.com/new.jpg',
+      photoURL: newUrl,
       photoStoragePath: 'posts/uid-alice/post-12345678/new.jpg',
     });
 

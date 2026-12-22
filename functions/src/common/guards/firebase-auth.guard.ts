@@ -100,6 +100,12 @@ export class FirebaseAuthGuard implements CanActivate {
     const isVerified =
       emailVerified || (signInProvider === 'phone' && phoneNumber !== null);
 
+    const authTime =
+      typeof decoded.auth_time === 'number' &&
+      Number.isFinite(decoded.auth_time)
+        ? decoded.auth_time
+        : null;
+
     return {
       uid: decoded.uid,
       email: decoded.email ?? null,
@@ -109,6 +115,7 @@ export class FirebaseAuthGuard implements CanActivate {
       displayName,
       photoURL,
       signInProvider,
+      authTime,
     };
   }
 }
