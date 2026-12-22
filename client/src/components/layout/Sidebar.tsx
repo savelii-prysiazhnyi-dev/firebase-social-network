@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Link,
   NavLink,
@@ -51,14 +51,21 @@ export function Sidebar({ onNewPostClick }: SidebarProps) {
   const urlQuery = searchParams.get('q') ?? '';
   const [searchInput, setSearchInput] = useState(urlQuery);
   const debouncedSearch = useDebounce(searchInput, 250);
+  const isUserEditRef = useRef(false);
 
   useEffect(() => {
+    isUserEditRef.current = false;
     setSearchInput(urlQuery);
   }, [urlQuery]);
 
   useEffect(() => {
+    if (!isUserEditRef.current) return;
     const trimmed = debouncedSearch.trim();
-    if (trimmed === urlQuery) return;
+    if (trimmed === urlQuery) {
+      isUserEditRef.current = false;
+      return;
+    }
+    isUserEditRef.current = false;
     if (!trimmed && location.pathname !== '/') return;
     const nextUrl = trimmed ? `/?q=${encodeURIComponent(trimmed)}` : '/';
     void navigate(nextUrl, { replace: location.pathname === '/' });
@@ -89,7 +96,10 @@ export function Sidebar({ onNewPostClick }: SidebarProps) {
           placeholder="Search posts"
           maxLength={100}
           value={searchInput}
-          onChange={e => setSearchInput(e.target.value)}
+          onChange={e => {
+            isUserEditRef.current = true;
+            setSearchInput(e.target.value);
+          }}
           className="h-9 w-full rounded-lg border border-border-subtle bg-bg-surface pr-8 pl-9 text-[13px] text-text-primary placeholder:text-text-muted transition-colors hover:border-border-strong focus:border-accent-primary/60 focus:ring-3 focus:ring-accent-primary/15 focus:outline-none"
         />
         {searchInput && (
@@ -97,6 +107,7 @@ export function Sidebar({ onNewPostClick }: SidebarProps) {
             type="button"
             aria-label="Clear search"
             onClick={() => {
+              isUserEditRef.current = false;
               setSearchInput('');
               if (location.pathname === '/') {
                 void navigate('/', { replace: true });
