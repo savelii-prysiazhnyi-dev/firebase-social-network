@@ -1,12 +1,12 @@
 # Chirp — Twitter-like Full-Stack Firebase App
 
-A full-stack microblogging application built on **Firebase** (Authentication, Cloud Firestore, Cloud Storage, Cloud Functions v2, Hosting) with an independent **NestJS 12** backend (`functions/`) and **React + Vite + TypeScript + Tailwind** frontend (`client/`).
+A full-stack microblogging application built on **Firebase** (Authentication with Email/Password, Google & SMS Phone, Cloud Firestore, Realtime Database, Cloud Storage, Cloud Functions v2, Hosting) with an independent **NestJS 12** backend (`functions/`), optional **Algolia** full-text search (with automatic Firestore fallback), and a **React + Vite + TypeScript + Tailwind** frontend (`client/`).
 
 ## Architecture
 
 - **`functions/`** — Independent NestJS 12 backend deployed as a single HTTP Firebase Cloud Function v2 (`api`, region `europe-west1`), wired behind Firebase Hosting's `/api/**` rewrite.
 - **`client/`** — Independent React + Vite + TypeScript + Tailwind CSS + TanStack Query SPA deployed to Firebase Hosting.
-- **`firebase/` + `firebase.json`** — Cloud Firestore rules & indexes, Cloud Storage rules, Hosting rewrites, and Firebase Emulator Suite configuration.
+- **`firebase/` + `firebase.json`** — Cloud Firestore rules & indexes, Realtime Database rules, Cloud Storage rules, Hosting headers/rewrites, and Firebase Emulator Suite configuration.
 
 ## Prerequisites
 
@@ -64,7 +64,7 @@ No Firebase cloud project or billing account is required for local development (
 ### Backend (`functions/`)
 ```bash
 pnpm --dir functions check
-npx -y firebase-tools@latest emulators:exec --only auth,firestore,storage "pnpm --dir functions test:e2e"
+npx -y firebase-tools@latest emulators:exec --only auth,firestore,storage,database "pnpm --dir functions test:e2e"
 ```
 
 ### Frontend (`client/`)
@@ -75,7 +75,7 @@ pnpm --dir client check
 ## Continuous Integration & Deployment
 
 - [`.github/workflows/ci.yml`](.github/workflows/ci.yml) (`CI`) runs two parallel jobs on every push and pull request:
-  - **Backend (`functions`):** `pnpm check` + Firebase Emulator Suite (`auth,firestore,storage`) e2e and security-rules tests.
+  - **Backend (`functions`):** `pnpm check` + Firebase Emulator Suite (`auth,firestore,storage,database`) e2e and security-rules tests.
   - **Frontend (`client`):** `pnpm check` (Prettier, ESLint, strict TypeScript, Vite production build, Vitest).
 - [`.github/workflows/deploy-hosting.yml`](.github/workflows/deploy-hosting.yml) and [`.github/workflows/deploy-functions.yml`](.github/workflows/deploy-functions.yml) trigger after a successful `CI` run on `master` (`workflow_run`), authenticate to GCP via **Workload Identity Federation (OIDC)**, diff against the last successful deploy to skip unchanged services, and deploy only the affected service with `cancel-in-progress: false`.
 
@@ -87,7 +87,7 @@ pnpm --dir client check
    ```bash
    npx -y firebase-tools@latest login
    ```
-2. Provision Firebase Authentication (Email/Password + Google), Cloud Firestore (Standard Edition), and Cloud Storage in the Firebase Console.
+2. Provision Firebase Authentication (Email/Password, Google, and optionally Phone), Cloud Firestore (Standard Edition), Realtime Database, and Cloud Storage in the Firebase Console.
 3. Create the gitignored production env files:
    - **`client/.env.production`** (loaded automatically by `pnpm --dir client build`):
      ```env
@@ -97,15 +97,24 @@ pnpm --dir client check
      VITE_FIREBASE_AUTH_DOMAIN=<project-id>.firebaseapp.com
      VITE_FIREBASE_PROJECT_ID=<project-id>
      VITE_FIREBASE_STORAGE_BUCKET=<project-id>.firebasestorage.app
+     VITE_FIREBASE_DATABASE_URL=https://<project-id>-default-rtdb.<region>.firebasedatabase.app
      VITE_FIREBASE_MESSAGING_SENDER_ID=<sender-id>
      VITE_FIREBASE_APP_ID=<app-id>
      ```
    - **`functions/.env.prod`** (or `functions/.env.<project-id>`, loaded only when deploying with `-P prod`):
      ```env
      CORS_ORIGINS=https://<project-id>.web.app,https://<project-id>.firebaseapp.com
+     # Optional: enable Algolia full-text search (falls back to Firestore searchTokens when omitted)
+     # ALGOLIA_APP_ID=<algolia-app-id>
+     # ALGOLIA_ADMIN_API_KEY=<algolia-admin-api-key>
+     # ALGOLIA_INDEX_NAME=chirp_posts
      ```
 4. Build the frontend and deploy to `prod`:
    ```bash
    pnpm --dir client build
    npx -y firebase-tools@latest deploy -P prod
+   ```
+5. *(Optional — Algolia backfill)* If you enable Algolia on an existing dataset, run once with `ALGOLIA_APP_ID`, `ALGOLIA_ADMIN_API_KEY`, and `FIREBASE_PROJECT_ID` set:
+   ```bash
+   pnpm --dir functions algolia:reindex
    ```
