@@ -1,7 +1,12 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
+  type ConfirmationResult,
   EmailAuthProvider,
+  GoogleAuthProvider,
   reauthenticateWithCredential,
+  reauthenticateWithPhoneNumber,
+  reauthenticateWithPopup,
+  RecaptchaVerifier,
   updatePassword,
 } from 'firebase/auth';
 import {
@@ -77,6 +82,45 @@ export function SettingsPage() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deletePhoneConfirmation, setDeletePhoneConfirmation] =
+    useState<ConfirmationResult | null>(null);
+  const [deleteOtpCode, setDeleteOtpCode] = useState('');
+  const deleteRecaptchaContainerRef = useRef<HTMLDivElement | null>(null);
+  const deleteRecaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null);
+
+  const isGoogleProvider = Boolean(
+    firebaseUser?.providerData.some(p => p.providerId === 'google.com'),
+  );
+  const isPhoneProvider = Boolean(
+    firebaseUser?.providerData.some(p => p.providerId === 'phone'),
+  );
+
+  const clearDeleteRecaptcha = () => {
+    if (deleteRecaptchaVerifierRef.current) {
+      try {
+        deleteRecaptchaVerifierRef.current.clear();
+      } catch {
+        // Ignore cleanup errors
+      }
+      deleteRecaptchaVerifierRef.current = null;
+    }
+    if (deleteRecaptchaContainerRef.current) {
+      deleteRecaptchaContainerRef.current.replaceChildren();
+    }
+  };
+
+  useEffect(() => {
+    if (!deleteOpen) {
+      clearDeleteRecaptcha();
+      setDeletePassword('');
+      setDeletePhoneConfirmation(null);
+      setDeleteOtpCode('');
+    }
+    return () => {
+      clearDeleteRecaptcha();
+    };
+  }, [deleteOpen]);
 
   const profileForm = useForm<EditProfileFormValues>({
     resolver: zodResolver(editProfileSchema),
@@ -174,11 +218,15 @@ export function SettingsPage() {
     }
   };
 
-  const handleDelete = async () => {
-    setDeleteBusy(true);
-    setDeleteError(null);
+  const executeAccountDeletion = async () => {
+    const user = auth.currentUser;
+    if (!user) {
+      setDeleteError('You are no longer signed in.');
+      return;
+    }
     let deleted = false;
     try {
+      await user.getIdToken(true);
       await deleteMyAccount();
       deleted = true;
     } catch (err) {
@@ -193,6 +241,78 @@ export function SettingsPage() {
         setDeleteOpen(false);
         void navigate('/');
       }
+    }
+  };
+
+  const handleSendDeletePhoneCode = async () => {
+    const user = auth.currentUser;
+    if (!user?.phoneNumber) {
+      setDeleteError('No phone number is associated with this account.');
+      return;
+    }
+    setDeleteBusy(true);
+    setDeleteError(null);
+    try {
+      clearDeleteRecaptcha();
+      const host = deleteRecaptchaContainerRef.current;
+      if (!host) {
+        throw new Error('Verification widget container is not ready.');
+      }
+      const mountNode = document.createElement('div');
+      host.appendChild(mountNode);
+      const verifier = new RecaptchaVerifier(auth, mountNode, {
+        size: 'invisible',
+      });
+      deleteRecaptchaVerifierRef.current = verifier;
+      const confirmation = await reauthenticateWithPhoneNumber(
+        user,
+        user.phoneNumber,
+        verifier,
+      );
+      setDeletePhoneConfirmation(confirmation);
+    } catch (err) {
+      clearDeleteRecaptcha();
+      setDeleteError(formatAuthError(err));
+    } finally {
+      setDeleteBusy(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    const user = auth.currentUser;
+    if (!user) {
+      setDeleteError('You are no longer signed in.');
+      return;
+    }
+    setDeleteBusy(true);
+    setDeleteError(null);
+    try {
+      if (isPasswordProvider && user.email) {
+        if (!deletePassword.trim()) {
+          setDeleteError('Please enter your current password to confirm.');
+          return;
+        }
+        await reauthenticateWithCredential(
+          user,
+          EmailAuthProvider.credential(user.email, deletePassword),
+        );
+      } else if (isGoogleProvider) {
+        await reauthenticateWithPopup(user, new GoogleAuthProvider());
+      } else if (isPhoneProvider) {
+        if (!deletePhoneConfirmation) {
+          setDeleteError('Request a verification code first.');
+          return;
+        }
+        if (!/^\d{6}$/.test(deleteOtpCode.trim())) {
+          setDeleteError('Enter the 6-digit verification code.');
+          return;
+        }
+        await deletePhoneConfirmation.confirm(deleteOtpCode.trim());
+      }
+      await executeAccountDeletion();
+    } catch (err) {
+      setDeleteError(formatAuthError(err));
+    } finally {
       setDeleteBusy(false);
     }
   };
@@ -373,6 +493,49 @@ export function SettingsPage() {
           This is permanent. Your profile, posts, comments, reactions and
           uploaded photos will be deleted and cannot be recovered.
         </p>
+
+        {isPasswordProvider && (
+          <div className="mt-4">
+            <PasswordField
+              label="Confirm your password"
+              autoComplete="current-password"
+              value={deletePassword}
+              onChange={e => setDeletePassword(e.target.value)}
+            />
+          </div>
+        )}
+
+        {!isPasswordProvider && isGoogleProvider && (
+          <p className="mt-3 text-xs text-text-muted">
+            You will be asked to confirm with your Google account before
+            deletion.
+          </p>
+        )}
+
+        {!isPasswordProvider && !isGoogleProvider && isPhoneProvider && (
+          <div className="mt-4 space-y-3">
+            {!deletePhoneConfirmation ? (
+              <p className="text-xs text-text-muted">
+                For your security, we will send a 6-digit SMS code to{' '}
+                <span className="font-medium text-text-primary">
+                  {firebaseUser?.phoneNumber}
+                </span>{' '}
+                before deleting your account.
+              </p>
+            ) : (
+              <TextField
+                label="6-digit SMS verification code"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                value={deleteOtpCode}
+                onChange={e => setDeleteOtpCode(e.target.value)}
+              />
+            )}
+            <div ref={deleteRecaptchaContainerRef} className="hidden" />
+          </div>
+        )}
+
         {deleteError && (
           <Alert variant="error" className="mt-4">
             {deleteError}
@@ -382,13 +545,28 @@ export function SettingsPage() {
           <Button disabled={deleteBusy} onClick={() => setDeleteOpen(false)}>
             Cancel
           </Button>
-          <Button
-            variant="danger-solid"
-            loading={deleteBusy}
-            onClick={() => void handleDelete()}
-          >
-            Delete permanently
-          </Button>
+          {!isPasswordProvider &&
+          !isGoogleProvider &&
+          isPhoneProvider &&
+          !deletePhoneConfirmation ? (
+            <Button
+              variant="danger-solid"
+              loading={deleteBusy}
+              onClick={() => void handleSendDeletePhoneCode()}
+            >
+              Send SMS code
+            </Button>
+          ) : (
+            <Button
+              variant="danger-solid"
+              loading={deleteBusy}
+              onClick={() => void handleDelete()}
+            >
+              {!isPasswordProvider && isGoogleProvider
+                ? 'Confirm with Google & delete'
+                : 'Delete permanently'}
+            </Button>
+          )}
         </div>
       </Modal>
     </div>
