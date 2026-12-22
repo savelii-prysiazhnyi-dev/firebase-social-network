@@ -8,6 +8,8 @@ import {
 } from 'react-router-dom';
 import { AuthModal } from '../../features/auth/components/AuthModal';
 import { useAuth } from '../../features/auth/hooks';
+import { useUnreadNotifications } from '../../features/realtime/hooks';
+import { formatUnreadBadge } from '../../features/realtime/lib/realtime-helpers';
 import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
 import { Icon, type IconName } from '../ui/Icon';
@@ -98,6 +100,10 @@ export function AppLayout({ children }: AppLayoutProps) {
   const signedIn = Boolean(firebaseUser && isVerified);
   const displayName =
     profile?.displayName || firebaseUser?.displayName || 'Account';
+  const { unreadCount, markAsRead } = useUnreadNotifications(
+    signedIn ? (firebaseUser?.uid ?? null) : null,
+  );
+  const unreadBadge = formatUnreadBadge(unreadCount);
 
   useEffect(() => {
     setMobileSearchInput(urlQuery);
@@ -136,6 +142,32 @@ export function AppLayout({ children }: AppLayoutProps) {
             >
               <Icon name="search" size={17} />
             </button>
+            {signedIn && (
+              <button
+                type="button"
+                aria-label={
+                  unreadCount > 0
+                    ? `${unreadCount} unread notifications`
+                    : 'Notifications'
+                }
+                onClick={() => {
+                  void markAsRead();
+                  void navigate('/my-posts');
+                }}
+                className="relative flex h-9 w-9 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-bg-hover hover:text-text-primary"
+              >
+                <Icon
+                  name="bell"
+                  size={17}
+                  className={unreadBadge ? 'text-accent-primary' : undefined}
+                />
+                {unreadBadge && (
+                  <span className="absolute top-1 right-1 inline-flex min-w-4 items-center justify-center rounded-full bg-accent-primary px-1 text-[10px] leading-4 font-semibold text-white">
+                    {unreadBadge}
+                  </span>
+                )}
+              </button>
+            )}
             {signedIn && firebaseUser ? (
               <Link
                 to={`/users/${firebaseUser.uid}`}

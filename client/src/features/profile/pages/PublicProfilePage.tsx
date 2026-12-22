@@ -8,6 +8,8 @@ import { ApiError } from '../../../lib/api';
 import { useAuth } from '../../auth/hooks';
 import { PostList } from '../../posts/components/PostList';
 import { useUserPosts } from '../../posts/hooks';
+import { useUserPresence } from '../../realtime/hooks';
+import { formatPresenceLabel } from '../../realtime/lib/realtime-helpers';
 import { usePublicProfile } from '../hooks';
 
 export function PublicProfilePage() {
@@ -16,6 +18,11 @@ export function PublicProfilePage() {
   const navigate = useNavigate();
   const profileQuery = usePublicProfile(uid);
   const postsQuery = useUserPosts(uid);
+  const presence = useUserPresence(uid);
+  const presenceLabel = formatPresenceLabel(
+    presence.state,
+    presence.lastChanged,
+  );
 
   if (profileQuery.isPending) {
     return (
@@ -69,10 +76,33 @@ export function PublicProfilePage() {
           <Avatar src={user.photoURL} name={name} size="xl" />
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-xl font-semibold">{name}</h1>
-            <p className="mt-1 inline-flex items-center gap-1.5 text-[13px] text-text-muted">
-              <Icon name="calendar" size={14} />
-              Joined {joined}
-            </p>
+            <div className="mt-1 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[13px] text-text-muted sm:justify-start">
+              <span className="inline-flex items-center gap-1.5">
+                <Icon name="calendar" size={14} />
+                Joined {joined}
+              </span>
+              {presenceLabel && (
+                <span className="inline-flex items-center gap-1.5">
+                  <span
+                    aria-hidden="true"
+                    className={`h-2 w-2 rounded-full ${
+                      presence.state === 'online'
+                        ? 'bg-emerald-400'
+                        : 'bg-text-muted/60'
+                    }`}
+                  />
+                  <span
+                    className={
+                      presence.state === 'online'
+                        ? 'font-medium text-emerald-400'
+                        : undefined
+                    }
+                  >
+                    {presenceLabel}
+                  </span>
+                </span>
+              )}
+            </div>
           </div>
           {isOwner && (
             <Button size="sm" onClick={() => void navigate('/settings')}>

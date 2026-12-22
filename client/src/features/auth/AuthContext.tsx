@@ -14,6 +14,8 @@ import {
   useState,
 } from 'react';
 import { auth } from '../../lib/firebase';
+import { usePresenceSync } from '../realtime/hooks';
+import { setUserOffline } from '../realtime/presence';
 import { getMyProfile } from './api';
 import type { AuthModalStep, UserProfile } from './types';
 
@@ -110,6 +112,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const isVerified = isUserVerified(firebaseUser);
 
+  usePresenceSync(firebaseUser?.uid ?? null);
+
   const profileQuery = useQuery({
     queryKey: [...MY_PROFILE_QUERY_KEY, firebaseUser?.uid ?? 'anon'],
     queryFn: () => getMyProfile(),
@@ -169,6 +173,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     markSkippedGuestModal();
+    if (auth.currentUser?.uid) {
+      await setUserOffline(auth.currentUser.uid);
+    }
     await firebaseSignOut(auth);
     queryClient.removeQueries({ type: 'inactive' });
     void queryClient.resetQueries();

@@ -7,6 +7,8 @@ import {
   useSearchParams,
 } from 'react-router-dom';
 import { useAuth } from '../../features/auth/hooks';
+import { useUnreadNotifications } from '../../features/realtime/hooks';
+import { formatUnreadBadge } from '../../features/realtime/lib/realtime-helpers';
 import { useDebounce } from '../../hooks/useDebounce';
 import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
@@ -44,6 +46,10 @@ export function Sidebar({ onNewPostClick }: SidebarProps) {
   const signedIn = Boolean(firebaseUser && isVerified);
   const displayName =
     profile?.displayName || firebaseUser?.displayName || 'Account';
+  const { unreadCount, markAsRead } = useUnreadNotifications(
+    signedIn ? (firebaseUser?.uid ?? null) : null,
+  );
+  const unreadBadge = formatUnreadBadge(unreadCount);
 
   const navigate = useNavigate();
   const location = useLocation();
@@ -183,6 +189,30 @@ export function Sidebar({ onNewPostClick }: SidebarProps) {
           >
             <NavIcon name="user" active={false} />
             Profile
+          </button>
+        )}
+
+        {signedIn && (
+          <button
+            type="button"
+            onClick={() => {
+              void markAsRead();
+              void navigate('/my-posts');
+            }}
+            className={`${ITEM} ${ITEM_IDLE} w-full justify-between`}
+          >
+            <span className="flex items-center gap-2.5">
+              <NavIcon name="bell" active={Boolean(unreadBadge)} />
+              Notifications
+            </span>
+            {unreadBadge && (
+              <span
+                aria-label={`${unreadCount} unread notifications`}
+                className="inline-flex min-w-5 items-center justify-center rounded-full bg-accent-primary px-1.5 py-0.5 text-[11px] leading-none font-semibold text-white"
+              >
+                {unreadBadge}
+              </span>
+            )}
           </button>
         )}
 

@@ -1,12 +1,16 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
 import { SegmentedControl } from '../../components/ui/SegmentedControl';
+import { useAuth } from '../auth/hooks';
 import { PostComposer } from '../posts/components/PostComposer';
 import { PostList } from '../posts/components/PostList';
-import { useFeedPosts } from '../posts/hooks';
+import { POSTS_QUERY_KEY, useFeedPosts } from '../posts/hooks';
 import type { FeedSort } from '../posts/types';
+import { NewPostsBanner } from '../realtime/components/NewPostsBanner';
+import { useNewPostsSignal } from '../realtime/hooks';
 
 const SORT_OPTIONS = [
   { value: 'hot', label: 'Trending', icon: 'trending' },
@@ -18,6 +22,8 @@ interface FeedLocationState {
 }
 
 export function FeedPage() {
+  const queryClient = useQueryClient();
+  const { firebaseUser } = useAuth();
   const [sort, setSort] = useState<FeedSort>('hot');
   const titleInputRef = useRef<HTMLInputElement | null>(null);
   const location = useLocation();
@@ -27,6 +33,10 @@ export function FeedPage() {
     ?.focusComposer;
 
   const feedQuery = useFeedPosts(sort, query);
+  const { hasNewPosts, acknowledge } = useNewPostsSignal(
+    firebaseUser?.uid ?? null,
+    `${sort}:${query}`,
+  );
   const rawPosts = feedQuery.data?.pages.flatMap(page => page.items) ?? [];
   const seenPostIds = new Set<string>();
   const posts = rawPosts.filter(post => {
@@ -47,6 +57,11 @@ export function FeedPage() {
 
   const clearSearch = () => {
     setSearchParams({}, { replace: true });
+  };
+
+  const handleRefreshNewPosts = () => {
+    acknowledge();
+    void queryClient.invalidateQueries({ queryKey: POSTS_QUERY_KEY });
   };
 
   return (
@@ -82,6 +97,10 @@ export function FeedPage() {
         </div>
       ) : (
         <PostComposer titleInputRef={titleInputRef} />
+      )}
+
+      {!query && hasNewPosts && (
+        <NewPostsBanner onRefresh={handleRefreshNewPosts} />
       )}
 
       <section aria-label="Posts">

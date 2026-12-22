@@ -1,6 +1,9 @@
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Spinner } from '../../../components/ui/Spinner';
+import { useAuth } from '../../auth/hooks';
+import { TypingIndicator } from '../../realtime/components/TypingIndicator';
+import { useTypingViewers } from '../../realtime/hooks';
 import { usePostComments } from '../hooks';
 import { CommentComposer } from './CommentComposer';
 import { CommentItem } from './CommentItem';
@@ -14,7 +17,9 @@ export function CommentsSection({
   postId,
   commentsCount,
 }: CommentsSectionProps) {
+  const { firebaseUser } = useAuth();
   const commentsQuery = usePostComments(postId);
+  const typingNames = useTypingViewers(postId, firebaseUser?.uid ?? null);
   const rawComments =
     commentsQuery.data?.pages.flatMap(page => page.items) ?? [];
   const seenCommentIds = new Set<string>();
@@ -33,6 +38,8 @@ export function CommentsSection({
       <div className="mb-5">
         <CommentComposer postId={postId} />
       </div>
+
+      <TypingIndicator names={typingNames} />
 
       {commentsQuery.isPending ? (
         <div className="flex justify-center py-6 text-text-muted">

@@ -6,6 +6,7 @@ import { Avatar } from '../../../components/ui/Avatar';
 import { Button } from '../../../components/ui/Button';
 import { ApiError } from '../../../lib/api';
 import { useAuth } from '../../auth/hooks';
+import { useTypingBroadcast } from '../../realtime/hooks';
 import { useCreateComment } from '../hooks';
 import { type CommentFormValues, commentFormSchema } from '../schemas';
 
@@ -40,11 +41,19 @@ export function CommentComposer({
   const signedIn = Boolean(firebaseUser && isVerified);
   const displayName =
     profile?.displayName || firebaseUser?.displayName || 'Account';
+  const { notifyTyping, stopTyping } = useTypingBroadcast(
+    postId,
+    firebaseUser?.uid ?? null,
+    signedIn,
+    displayName,
+  );
+  const textRegister = form.register('text');
 
   const onSubmit = async (values: CommentFormValues) => {
     if (!requireVerifiedAuth('Sign in to join the conversation')) return;
     setSubmitError(null);
     try {
+      stopTyping();
       await createComment.mutateAsync({
         text: values.text,
         parentCommentId,
@@ -94,7 +103,19 @@ export function CommentComposer({
             aria-label={parentCommentId ? 'Write a reply' : 'Write a comment'}
             aria-invalid={form.formState.errors.text ? true : undefined}
             className="w-full resize-none rounded-lg border border-border-subtle bg-bg-elevated px-3 py-2 text-sm leading-relaxed text-text-primary placeholder:text-text-muted transition-colors hover:border-border-strong focus:border-accent-primary/60 focus:ring-3 focus:ring-accent-primary/15 focus:outline-none"
-            {...form.register('text')}
+            {...textRegister}
+            onChange={e => {
+              void textRegister.onChange(e);
+              if (e.target.value.trim().length > 0) {
+                notifyTyping();
+              } else {
+                stopTyping();
+              }
+            }}
+            onBlur={e => {
+              void textRegister.onBlur(e);
+              stopTyping();
+            }}
           />
           {form.formState.errors.text && (
             <p role="alert" className="mt-1 text-xs text-red-300">

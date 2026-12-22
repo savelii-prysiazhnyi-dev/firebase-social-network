@@ -4,6 +4,7 @@ import { Avatar } from '../../../components/ui/Avatar';
 import { Icon } from '../../../components/ui/Icon';
 import { useAuth } from '../../auth/hooks';
 import { useTogglePostReaction } from '../../reactions/hooks';
+import { useUserPresence } from '../../realtime/hooks';
 import { formatRelativeTime } from '../lib/format-relative-time';
 import type { Post, PostReactionType } from '../types';
 
@@ -21,6 +22,7 @@ export function PostCard({
   onDelete,
 }: PostCardProps) {
   const { firebaseUser, requireVerifiedAuth } = useAuth();
+  const authorPresence = useUserPresence(post.author.uid);
   const toggleReaction = useTogglePostReaction();
   const [menuOpen, setMenuOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -123,11 +125,20 @@ export function PostCard({
             to={`/users/${post.author.uid}`}
             className="group flex min-w-0 items-center gap-2.5"
           >
-            <Avatar
-              src={post.author.photoURL}
-              name={post.author.displayName}
-              size="sm"
-            />
+            <span className="relative inline-flex shrink-0">
+              <Avatar
+                src={post.author.photoURL}
+                name={post.author.displayName}
+                size="sm"
+              />
+              {authorPresence.state === 'online' && (
+                <span
+                  aria-label="Online"
+                  title="Online"
+                  className="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-bg-surface"
+                />
+              )}
+            </span>
             <div className="min-w-0">
               <p className="truncate text-sm font-medium text-text-primary group-hover:underline">
                 {post.author.displayName}
