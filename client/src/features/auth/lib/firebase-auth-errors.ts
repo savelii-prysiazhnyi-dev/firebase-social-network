@@ -29,7 +29,7 @@ const FIREBASE_ERROR_MAP: Record<string, string> = {
   'auth/captcha-check-failed':
     'Security verification failed. Please try again.',
   'auth/operation-not-allowed':
-    'Phone sign-in is not currently enabled for this app.',
+    'Phone sign-in is not available for this region or is currently disabled.',
 };
 
 export function formatAuthError(error: unknown): string {

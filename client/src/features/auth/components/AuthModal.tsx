@@ -151,11 +151,13 @@ export function AuthModal() {
 
   const createRecaptchaVerifier = (): RecaptchaVerifier => {
     clearRecaptcha();
-    const container = recaptchaContainerRef.current;
-    if (!container) {
+    const host = recaptchaContainerRef.current;
+    if (!host) {
       throw new Error('reCAPTCHA container is not mounted');
     }
-    const verifier = new RecaptchaVerifier(auth, container, {
+    const freshContainer = document.createElement('div');
+    host.appendChild(freshContainer);
+    const verifier = new RecaptchaVerifier(auth, freshContainer, {
       size: 'invisible',
     });
     recaptchaRef.current = verifier;
