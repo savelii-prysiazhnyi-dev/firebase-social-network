@@ -23,6 +23,7 @@ import {
 } from './posts.repository.js';
 import { buildSearchTokens } from './utils/search-tokens.util.js';
 import { RealtimeService } from '../realtime/realtime.service.js';
+import { AlgoliaService } from '../search/algolia.service.js';
 
 const POST_FILE_SEGMENT_REGEX = /^[a-zA-Z0-9._-]+$/;
 
@@ -31,6 +32,7 @@ export class PostsService {
   constructor(
     private readonly postsRepository: PostsRepository,
     private readonly realtimeService: RealtimeService,
+    private readonly algoliaService: AlgoliaService,
   ) {}
 
   async createPost(
@@ -69,7 +71,17 @@ export class PostsService {
       createdAtMs,
     });
 
-    await this.realtimeService.publishNewPostSignal(user.uid);
+    await Promise.all([
+      this.realtimeService.publishNewPostSignal(user.uid),
+      this.algoliaService.upsertPost({
+        objectID: record.id,
+        authorId: record.authorId,
+        title: record.title,
+        text: record.text,
+        hotScore: record.hotScore,
+        createdAtMs: record.createdAtMs,
+      }),
+    ]);
 
     const authors = await this.postsRepository.findAuthorsByUids([user.uid]);
     const author = authors.get(user.uid) ?? {
@@ -85,6 +97,25 @@ export class PostsService {
     query: ListPostsQuery,
     currentUser?: AuthenticatedUser,
   ): Promise<PaginatedPostsResponse> {
+    const trimmedQuery = query.q?.trim();
+    if (trimmedQuery && this.algoliaService.isEnabled()) {
+      const algoliaPage = await this.algoliaService.searchPosts({
+        query: trimmedQuery,
+        limit: query.limit,
+        cursor: query.cursor,
+      });
+      if (algoliaPage !== null) {
+        const records = await this.postsRepository.findByIds(
+          algoliaPage.postIds,
+        );
+        return this.hydratePage(
+          records,
+          algoliaPage.nextCursor,
+          currentUser?.uid,
+        );
+      }
+    }
+
     const page = await this.postsRepository.findFeed({
       sort: query.sort,
       limit: query.limit,
@@ -192,6 +223,17 @@ export class PostsService {
         ? await this.postsRepository.update(postId, patch)
         : existing;
 
+    if (input.title !== undefined || input.text !== undefined) {
+      await this.algoliaService.upsertPost({
+        objectID: updated.id,
+        authorId: updated.authorId,
+        title: updated.title,
+        text: updated.text,
+        hotScore: updated.hotScore,
+        createdAtMs: updated.createdAtMs,
+      });
+    }
+
     const oldPath = existing.photoStoragePath;
     const newPath = updated.photoStoragePath;
     if (oldPath && oldPath !== newPath) {
@@ -222,6 +264,7 @@ export class PostsService {
       postId,
       existing.photoStoragePath,
     );
+    await this.algoliaService.deletePost(postId);
   }
 
   private async hydratePage(

@@ -4,6 +4,7 @@ import type { AuthenticatedUser } from '../common/types/authenticated-user.type.
 import type { UserProfileResponse } from './dto/user.schemas.js';
 import type { UsersRepository } from './users.repository.js';
 import type { RealtimeService } from '../realtime/realtime.service.js';
+import type { AlgoliaService } from '../search/algolia.service.js';
 import { UsersService } from './users.service.js';
 
 const mockUser: AuthenticatedUser = {
@@ -42,6 +43,9 @@ describe('UsersService', () => {
   let realtime: {
     cleanupUserRealtimeData: ReturnType<typeof vi.fn>;
   };
+  let algolia: {
+    deletePostsByAuthor: ReturnType<typeof vi.fn>;
+  };
   let service: UsersService;
 
   beforeEach(() => {
@@ -56,9 +60,13 @@ describe('UsersService', () => {
     realtime = {
       cleanupUserRealtimeData: vi.fn().mockResolvedValue(undefined),
     };
+    algolia = {
+      deletePostsByAuthor: vi.fn().mockResolvedValue(undefined),
+    };
     service = new UsersService(
       repo as unknown as UsersRepository,
       realtime as unknown as RealtimeService,
+      algolia as unknown as AlgoliaService,
     );
   });
 
@@ -173,9 +181,10 @@ describe('UsersService', () => {
     );
   });
 
-  it('deleteMyAccount delegates to deleteUserCascade and cleans up RTDB data', async () => {
+  it('deleteMyAccount delegates to deleteUserCascade and cleans up RTDB and Algolia data', async () => {
     await service.deleteMyAccount(mockUser);
     expect(repo.deleteUserCascade).toHaveBeenCalledWith('uid-1');
     expect(realtime.cleanupUserRealtimeData).toHaveBeenCalledWith('uid-1');
+    expect(algolia.deletePostsByAuthor).toHaveBeenCalledWith('uid-1');
   });
 });

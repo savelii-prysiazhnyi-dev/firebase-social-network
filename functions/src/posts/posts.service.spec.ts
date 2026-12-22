@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthenticatedUser } from '../common/types/authenticated-user.type.js';
 import type { PostRecord, PostsRepository } from './posts.repository.js';
 import type { RealtimeService } from '../realtime/realtime.service.js';
+import type { AlgoliaService } from '../search/algolia.service.js';
 import { PostsService } from './posts.service.js';
 
 function makeUser(
@@ -49,6 +50,7 @@ describe('PostsService', () => {
     generateId: ReturnType<typeof vi.fn>;
     create: ReturnType<typeof vi.fn>;
     findById: ReturnType<typeof vi.fn>;
+    findByIds: ReturnType<typeof vi.fn>;
     update: ReturnType<typeof vi.fn>;
     findFeed: ReturnType<typeof vi.fn>;
     findByAuthor: ReturnType<typeof vi.fn>;
@@ -60,6 +62,12 @@ describe('PostsService', () => {
   let realtime: {
     publishNewPostSignal: ReturnType<typeof vi.fn>;
   };
+  let algolia: {
+    isEnabled: ReturnType<typeof vi.fn>;
+    upsertPost: ReturnType<typeof vi.fn>;
+    deletePost: ReturnType<typeof vi.fn>;
+    searchPosts: ReturnType<typeof vi.fn>;
+  };
   let service: PostsService;
 
   beforeEach(() => {
@@ -67,6 +75,7 @@ describe('PostsService', () => {
       generateId: vi.fn().mockReturnValue('generated-post-id'),
       create: vi.fn(),
       findById: vi.fn(),
+      findByIds: vi.fn().mockResolvedValue([]),
       update: vi.fn(),
       findFeed: vi.fn(),
       findByAuthor: vi.fn(),
@@ -87,9 +96,16 @@ describe('PostsService', () => {
     realtime = {
       publishNewPostSignal: vi.fn().mockResolvedValue(undefined),
     };
+    algolia = {
+      isEnabled: vi.fn().mockReturnValue(false),
+      upsertPost: vi.fn().mockResolvedValue(undefined),
+      deletePost: vi.fn().mockResolvedValue(undefined),
+      searchPosts: vi.fn().mockResolvedValue(null),
+    };
     service = new PostsService(
       repo as unknown as PostsRepository,
       realtime as unknown as RealtimeService,
+      algolia as unknown as AlgoliaService,
     );
   });
 
@@ -215,5 +231,35 @@ describe('PostsService', () => {
       ['post-liked'],
       'uid-alice',
     );
+  });
+
+  it('uses Algolia search when enabled and falls back to Firestore when Algolia returns null', async () => {
+    const rec = makeRecord({ id: 'post-algolia-1', title: 'Algolia hit' });
+    algolia.isEnabled.mockReturnValue(true);
+    algolia.searchPosts.mockResolvedValueOnce({
+      postIds: ['post-algolia-1'],
+      nextCursor: 'cursor-next',
+    });
+    repo.findByIds.mockResolvedValueOnce([rec]);
+
+    const res = await service.listFeed({
+      sort: 'hot',
+      limit: 10,
+      q: 'algolia',
+    });
+    expect(res.items[0].id).toBe('post-algolia-1');
+    expect(res.nextCursor).toBe('cursor-next');
+    expect(repo.findFeed).not.toHaveBeenCalled();
+
+    // Fallback when Algolia returns null
+    algolia.searchPosts.mockResolvedValueOnce(null);
+    repo.findFeed.mockResolvedValueOnce({ items: [rec], nextCursor: null });
+    const fallback = await service.listFeed({
+      sort: 'hot',
+      limit: 10,
+      q: 'algolia',
+    });
+    expect(fallback.items[0].id).toBe('post-algolia-1');
+    expect(repo.findFeed).toHaveBeenCalledTimes(1);
   });
 });

@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import type { AuthenticatedUser } from '../common/types/authenticated-user.type.js';
 import { RealtimeService } from '../realtime/realtime.service.js';
+import { AlgoliaService } from '../search/algolia.service.js';
 import type {
   PublicUserProfileResponse,
   SyncUserInput,
@@ -20,6 +21,7 @@ export class UsersService {
   constructor(
     private readonly usersRepository: UsersRepository,
     private readonly realtimeService: RealtimeService,
+    private readonly algoliaService: AlgoliaService,
   ) {}
 
   async syncProfile(
@@ -147,7 +149,10 @@ export class UsersService {
 
   async deleteMyAccount(user: AuthenticatedUser): Promise<void> {
     await this.usersRepository.deleteUserCascade(user.uid);
-    await this.realtimeService.cleanupUserRealtimeData(user.uid);
+    await Promise.all([
+      this.realtimeService.cleanupUserRealtimeData(user.uid),
+      this.algoliaService.deletePostsByAuthor(user.uid),
+    ]);
   }
 
   private assertValidAvatarStoragePath(uid: string, path: string): void {

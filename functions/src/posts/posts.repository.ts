@@ -138,6 +138,33 @@ export class PostsRepository {
     return this.toPostRecord(snap.id, snap.data() ?? {});
   }
 
+  async findByIds(postIds: string[]): Promise<PostRecord[]> {
+    const uniqueIds = [...new Set(postIds.filter(Boolean))];
+    if (uniqueIds.length === 0) {
+      return [];
+    }
+
+    const refs = uniqueIds.map(id =>
+      this.firebase.firestore.collection(POSTS_COLLECTION).doc(id),
+    );
+    const snaps = await this.firebase.firestore.getAll(...refs);
+    const byId = new Map<string, PostRecord>();
+    for (const snap of snaps) {
+      if (snap.exists) {
+        byId.set(snap.id, this.toPostRecord(snap.id, snap.data() ?? {}));
+      }
+    }
+
+    const ordered: PostRecord[] = [];
+    for (const id of uniqueIds) {
+      const record = byId.get(id);
+      if (record) {
+        ordered.push(record);
+      }
+    }
+    return ordered;
+  }
+
   async update(postId: string, patch: UpdatePostRecord): Promise<PostRecord> {
     const now = Timestamp.now();
     const docRef = this.firebase.firestore

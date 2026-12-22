@@ -1,0 +1,159 @@
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
+import type { ConfigType } from '@nestjs/config';
+import { type Algoliasearch, algoliasearch } from 'algoliasearch';
+import { algoliaConfig } from '../config/algolia.config.js';
+
+export interface AlgoliaPostObject {
+  objectID: string;
+  authorId: string;
+  title: string;
+  text: string;
+  hotScore: number;
+  createdAtMs: number;
+}
+
+export interface AlgoliaSearchPage {
+  postIds: string[];
+  nextCursor: string | null;
+}
+
+interface AlgoliaCursorPayload {
+  mode: 'algolia';
+  page: number;
+}
+
+@Injectable()
+export class AlgoliaService {
+  private readonly logger = new Logger(AlgoliaService.name);
+  private readonly client: Algoliasearch | null;
+  private readonly indexName: string;
+
+  constructor(
+    @Inject(algoliaConfig.KEY)
+    config: ConfigType<typeof algoliaConfig>,
+  ) {
+    this.indexName = config.indexName;
+    if (config.appId && config.adminApiKey) {
+      this.client = algoliasearch(config.appId, config.adminApiKey);
+    } else {
+      this.client = null;
+    }
+  }
+
+  isEnabled(): boolean {
+    return this.client !== null;
+  }
+
+  async upsertPost(post: AlgoliaPostObject): Promise<void> {
+    if (!this.client) return;
+    try {
+      await this.client.saveObject({
+        indexName: this.indexName,
+        body: post as unknown as Record<string, unknown>,
+      });
+    } catch (err) {
+      this.logFailure('upsertPost', err);
+    }
+  }
+
+  async deletePost(postId: string): Promise<void> {
+    if (!this.client || !postId) return;
+    try {
+      await this.client.deleteObject({
+        indexName: this.indexName,
+        objectID: postId,
+      });
+    } catch (err) {
+      this.logFailure('deletePost', err);
+    }
+  }
+
+  async deletePostsByAuthor(authorId: string): Promise<void> {
+    if (!this.client || !authorId) return;
+    try {
+      const escapedAuthorId = authorId
+        .replace(/\\/g, '\\\\')
+        .replace(/"/g, '\\"');
+      await this.client.deleteBy({
+        indexName: this.indexName,
+        deleteByParams: {
+          filters: `authorId:"${escapedAuthorId}"`,
+        },
+      });
+    } catch (err) {
+      this.logFailure('deletePostsByAuthor', err);
+    }
+  }
+
+  async searchPosts(params: {
+    query: string;
+    limit: number;
+    cursor?: string;
+  }): Promise<AlgoliaSearchPage | null> {
+    if (!this.client) {
+      return null;
+    }
+
+    const page = params.cursor ? this.decodeCursor(params.cursor) : 0;
+
+    try {
+      const res = await this.client.searchSingleIndex<{ objectID: string }>({
+        indexName: this.indexName,
+        searchParams: {
+          query: params.query,
+          page,
+          hitsPerPage: params.limit,
+          attributesToRetrieve: ['objectID'],
+        },
+      });
+
+      const postIds = res.hits
+        .map(hit => hit.objectID)
+        .filter((id): id is string => typeof id === 'string' && id.length > 0);
+      const nbPages = typeof res.nbPages === 'number' ? res.nbPages : 0;
+      const nextCursor =
+        page + 1 < nbPages ? this.encodeCursor(page + 1) : null;
+
+      return { postIds, nextCursor };
+    } catch (err) {
+      this.logFailure('searchPosts', err);
+      return null;
+    }
+  }
+
+  encodeCursor(page: number): string {
+    const payload: AlgoliaCursorPayload = { mode: 'algolia', page };
+    return Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  }
+
+  decodeCursor(raw: string): number {
+    try {
+      const parsed = JSON.parse(
+        Buffer.from(raw, 'base64url').toString('utf8'),
+      ) as Record<string, unknown>;
+      if (
+        parsed.mode === 'algolia' &&
+        typeof parsed.page === 'number' &&
+        Number.isSafeInteger(parsed.page) &&
+        parsed.page >= 0 &&
+        parsed.page <= 10_000
+      ) {
+        return parsed.page;
+      }
+    } catch {
+      // Fall through to BadRequestException
+    }
+    throw new BadRequestException('Invalid pagination cursor');
+  }
+
+  private logFailure(operation: string, err: unknown): void {
+    this.logger.warn(
+      `Algolia ${operation} failed: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+}
