@@ -32,6 +32,7 @@ import { auth } from '../../../lib/firebase';
 import { deleteMyAccount } from '../../auth/api';
 import { useAuth } from '../../auth/hooks';
 import { formatAuthError } from '../../auth/lib/firebase-auth-errors';
+import { cancelPresenceOnDisconnect } from '../../realtime/presence';
 import { useUpdateProfile } from '../hooks';
 import { uploadUserAvatar, validateAvatarFile } from '../lib/avatar-upload';
 import {
@@ -226,6 +227,7 @@ export function SettingsPage() {
     }
     let deleted = false;
     try {
+      await cancelPresenceOnDisconnect(user.uid);
       await user.getIdToken(true);
       await deleteMyAccount();
       deleted = true;
@@ -234,7 +236,7 @@ export function SettingsPage() {
     } finally {
       if (deleted) {
         try {
-          await signOut();
+          await signOut({ skipOfflineWrite: true });
         } catch {
           // Account is already deleted on the server; proceed with local cleanup.
         }

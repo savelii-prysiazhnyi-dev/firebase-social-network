@@ -36,33 +36,66 @@ export const notificationKeys = {
 const TYPING_THROTTLE_MS = 2_500;
 const TYPING_INACTIVITY_MS = 5_000;
 
+let serverTimeOffsetMs = 0;
+let offsetSubscribed = false;
+
+function ensureServerTimeOffset(): void {
+  if (offsetSubscribed || !rtdb) return;
+  offsetSubscribed = true;
+  onValue(
+    ref(rtdb, '.info/serverTimeOffset'),
+    snapshot => {
+      const val: unknown = snapshot.val();
+      if (typeof val === 'number' && Number.isFinite(val)) {
+        serverTimeOffsetMs = val;
+      }
+    },
+    () => {
+      // Ignore offset read errors
+    },
+  );
+}
+
+function getServerNow(): number {
+  ensureServerTimeOffset();
+  return Date.now() + serverTimeOffsetMs;
+}
+
 export function usePresenceSync(uid: string | null): void {
   useEffect(() => {
     if (!rtdb || !uid) return;
 
+    let cancelled = false;
     const statusRef = ref(rtdb, `status/${uid}`);
     const connectedRef = ref(rtdb, '.info/connected');
 
     const unsubscribe = onValue(connectedRef, snapshot => {
-      if (snapshot.val() !== true) return;
+      if (cancelled || snapshot.val() !== true) return;
       void onDisconnect(statusRef)
         .set({
           state: 'offline',
           lastChanged: serverTimestamp(),
         })
-        .then(() =>
-          set(statusRef, {
+        .then(() => {
+          if (cancelled) return;
+          return set(statusRef, {
             state: 'online',
             lastChanged: serverTimestamp(),
-          }),
-        )
+          });
+        })
         .catch(() => {
           // Best-effort presence sync
         });
     });
 
     return () => {
+      cancelled = true;
       unsubscribe();
+      void onDisconnect(statusRef)
+        .cancel()
+        .catch(() => {
+          // Best-effort cancel
+        });
     };
   }, [uid]);
 }
@@ -120,11 +153,13 @@ export function useNewPostsSignal(
   hasNewPosts: boolean;
   acknowledge: () => void;
 } {
-  const loadedAtRef = useRef<number>(Date.now());
+  const baselinePostAtRef = useRef<number | null>(null);
+  const latestSeenPostAtRef = useRef<number>(0);
   const [hasNewPosts, setHasNewPosts] = useState(false);
 
   useEffect(() => {
-    loadedAtRef.current = Date.now();
+    baselinePostAtRef.current =
+      latestSeenPostAtRef.current > 0 ? latestSeenPostAtRef.current : null;
     setHasNewPosts(false);
   }, [resetKey]);
 
@@ -139,10 +174,26 @@ export function useNewPostsSignal(
           latestPostAt?: unknown;
           latestPostAuthorId?: unknown;
         } | null;
+        if (!val || typeof val.latestPostAt !== 'number') {
+          if (baselinePostAtRef.current === null) {
+            baselinePostAtRef.current = 0;
+          }
+          return;
+        }
+
+        latestSeenPostAtRef.current = Math.max(
+          latestSeenPostAtRef.current,
+          val.latestPostAt,
+        );
+
+        // Capture initial snapshot as baseline instead of comparing against skewed client Date.now()
+        if (baselinePostAtRef.current === null) {
+          baselinePostAtRef.current = val.latestPostAt;
+          return;
+        }
+
         if (
-          val &&
-          typeof val.latestPostAt === 'number' &&
-          val.latestPostAt > loadedAtRef.current &&
+          val.latestPostAt > baselinePostAtRef.current &&
           val.latestPostAuthorId !== currentUid
         ) {
           setHasNewPosts(true);
@@ -159,7 +210,7 @@ export function useNewPostsSignal(
   }, [currentUid]);
 
   const acknowledge = useCallback(() => {
-    loadedAtRef.current = Date.now();
+    baselinePostAtRef.current = latestSeenPostAtRef.current;
     setHasNewPosts(false);
   }, []);
 
@@ -216,9 +267,8 @@ export function useUnreadNotifications(uid: string | null): {
     setIsMarkingRead(true);
     try {
       await markNotificationsRead();
-      setUnreadCount(0);
     } catch {
-      // Best-effort mark-as-read
+      // Best-effort mark-as-read; RTDB onValue remains source of truth
     } finally {
       setIsMarkingRead(false);
     }
@@ -299,8 +349,10 @@ export function useTypingBroadcast(
   const lastSentRef = useRef<number>(0);
   const timeoutRef = useRef<number | null>(null);
   const isTypingRef = useRef(false);
+  const genRef = useRef(0);
 
   const stopTyping = useCallback(() => {
+    genRef.current += 1;
     if (timeoutRef.current !== null) {
       window.clearTimeout(timeoutRef.current);
       timeoutRef.current = null;
@@ -308,7 +360,13 @@ export function useTypingBroadcast(
     if (!isTypingRef.current || !rtdb || !uid) return;
     isTypingRef.current = false;
     lastSentRef.current = 0;
-    void remove(ref(rtdb, `typing/${postId}/${uid}`)).catch(() => {
+    const typingRef = ref(rtdb, `typing/${postId}/${uid}`);
+    void onDisconnect(typingRef)
+      .cancel()
+      .catch(() => {
+        // Ignore cancel errors
+      });
+    void remove(typingRef).catch(() => {
       // Best-effort cleanup
     });
   }, [postId, uid]);
@@ -330,17 +388,19 @@ export function useTypingBroadcast(
 
     lastSentRef.current = now;
     isTypingRef.current = true;
+    const generation = ++genRef.current;
     const typingRef = ref(rtdb, `typing/${postId}/${uid}`);
     const safeName = (displayName.trim() || 'Someone').slice(0, 100);
 
     void onDisconnect(typingRef)
       .remove()
-      .then(() =>
-        set(typingRef, {
+      .then(() => {
+        if (genRef.current !== generation) return;
+        return set(typingRef, {
           displayName: safeName,
           updatedAt: serverTimestamp(),
-        }),
-      )
+        });
+      })
       .catch(() => {
         // Best-effort typing signal
       });
@@ -362,7 +422,7 @@ export function useTypingViewers(
   const [rawEntries, setRawEntries] = useState<Record<string, unknown> | null>(
     null,
   );
-  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [nowMs, setNowMs] = useState<number>(() => getServerNow());
 
   useEffect(() => {
     if (!rtdb || !postId) {
@@ -370,13 +430,14 @@ export function useTypingViewers(
       return;
     }
 
+    ensureServerTimeOffset();
     const typingPostRef = ref(rtdb, `typing/${postId}`);
     const unsubscribe = onValue(
       typingPostRef,
       snapshot => {
         const val = snapshot.val() as Record<string, unknown> | null;
         setRawEntries(val);
-        setNowMs(Date.now());
+        setNowMs(getServerNow());
       },
       () => {
         setRawEntries(null);
@@ -389,14 +450,15 @@ export function useTypingViewers(
   }, [postId]);
 
   const activeNames = filterActiveTypers(rawEntries, selfUid, nowMs);
+  const hasActiveTypers = activeNames.length > 0;
 
   useEffect(() => {
-    if (!rawEntries || Object.keys(rawEntries).length === 0) {
+    if (!hasActiveTypers) {
       return;
     }
     const interval = window.setInterval(
       () => {
-        setNowMs(Date.now());
+        setNowMs(getServerNow());
       },
       Math.floor(TYPING_STALE_MS / 2),
     );
@@ -404,7 +466,7 @@ export function useTypingViewers(
     return () => {
       window.clearInterval(interval);
     };
-  }, [rawEntries]);
+  }, [hasActiveTypers]);
 
   return activeNames;
 }

@@ -62,6 +62,7 @@ describe('PostsService', () => {
   };
   let realtime: {
     publishNewPostSignal: ReturnType<typeof vi.fn>;
+    cleanupPostRealtimeData: ReturnType<typeof vi.fn>;
   };
   let algolia: {
     isEnabled: ReturnType<typeof vi.fn>;
@@ -96,6 +97,7 @@ describe('PostsService', () => {
     };
     realtime = {
       publishNewPostSignal: vi.fn().mockResolvedValue(undefined),
+      cleanupPostRealtimeData: vi.fn().mockResolvedValue(undefined),
     };
     algolia = {
       isEnabled: vi.fn().mockReturnValue(false),

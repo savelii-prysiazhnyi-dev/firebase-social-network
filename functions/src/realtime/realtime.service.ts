@@ -68,12 +68,25 @@ export class RealtimeService {
     }
 
     try {
-      await db.ref(`notifications/${uid}`).set({
+      await db.ref(`notifications/${uid}`).transaction(() => ({
         unreadCount: 0,
         lastEventAt: ServerValue.TIMESTAMP,
-      });
+      }));
     } catch (err) {
       this.logFailure('markNotificationsRead', err);
+    }
+  }
+
+  async cleanupPostRealtimeData(postId: string): Promise<void> {
+    const db = this.firebase.database;
+    if (!db || !postId) {
+      return;
+    }
+
+    try {
+      await db.ref(`typing/${postId}`).remove();
+    } catch (err) {
+      this.logFailure('cleanupPostRealtimeData', err);
     }
   }
 

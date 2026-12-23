@@ -7,6 +7,7 @@ describe('RealtimeService', () => {
   let setMock: ReturnType<typeof vi.fn>;
   let updateMock: ReturnType<typeof vi.fn>;
   let removeMock: ReturnType<typeof vi.fn>;
+  let transactionMock: ReturnType<typeof vi.fn>;
   let refMock: ReturnType<typeof vi.fn>;
   let service: RealtimeService;
 
@@ -14,10 +15,17 @@ describe('RealtimeService', () => {
     setMock = vi.fn().mockResolvedValue(undefined);
     updateMock = vi.fn().mockResolvedValue(undefined);
     removeMock = vi.fn().mockResolvedValue(undefined);
+    transactionMock = vi
+      .fn()
+      .mockImplementation((updater: (cur: unknown) => unknown) => {
+        updater(null);
+        return Promise.resolve({ committed: true });
+      });
     refMock = vi.fn().mockReturnValue({
       set: setMock,
       update: updateMock,
       remove: removeMock,
+      transaction: transactionMock,
     });
 
     const firebase = {
@@ -47,14 +55,25 @@ describe('RealtimeService', () => {
     });
   });
 
-  it('resets unread notifications on markNotificationsRead', async () => {
+  it('resets unread notifications transactionally on markNotificationsRead', async () => {
     await service.markNotificationsRead('uid-bob');
 
     expect(refMock).toHaveBeenCalledWith('notifications/uid-bob');
-    expect(setMock).toHaveBeenCalledWith({
+    expect(transactionMock).toHaveBeenCalledTimes(1);
+    const updater = transactionMock.mock.calls[0][0] as (
+      cur: unknown,
+    ) => unknown;
+    expect(updater({ unreadCount: 5 })).toEqual({
       unreadCount: 0,
       lastEventAt: ServerValue.TIMESTAMP,
     });
+  });
+
+  it('removes typing node on cleanupPostRealtimeData', async () => {
+    await service.cleanupPostRealtimeData('post-123');
+
+    expect(refMock).toHaveBeenCalledWith('typing/post-123');
+    expect(removeMock).toHaveBeenCalledTimes(1);
   });
 
   it('removes status and notifications on cleanupUserRealtimeData', async () => {

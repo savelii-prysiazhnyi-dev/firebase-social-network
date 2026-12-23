@@ -288,7 +288,10 @@ export class PostsService {
       postId,
       existing.photoStoragePath,
     );
-    await this.algoliaService.deletePost(postId);
+    await Promise.all([
+      this.algoliaService.deletePost(postId),
+      this.realtimeService.cleanupPostRealtimeData(postId),
+    ]);
   }
 
   private async hydratePage(

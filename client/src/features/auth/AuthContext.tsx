@@ -15,7 +15,10 @@ import {
 } from 'react';
 import { auth } from '../../lib/firebase';
 import { usePresenceSync } from '../realtime/hooks';
-import { setUserOffline } from '../realtime/presence';
+import {
+  cancelPresenceOnDisconnect,
+  setUserOffline,
+} from '../realtime/presence';
 import { getMyProfile } from './api';
 import type { AuthModalStep, UserProfile } from './types';
 
@@ -39,7 +42,7 @@ export interface AuthContextValue {
   requireVerifiedAuth: (prompt?: string) => boolean;
   refreshAuthUser: () => Promise<User | null>;
   refreshProfile: () => Promise<void>;
-  signOut: () => Promise<void>;
+  signOut: (options?: { skipOfflineWrite?: boolean }) => Promise<void>;
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null);
@@ -142,7 +145,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [firebaseUser, isVerified, isAuthLoading, initialGuestCheckDone]);
 
-  usePresenceSync(firebaseUser?.uid ?? null);
+  usePresenceSync(isVerified ? (firebaseUser?.uid ?? null) : null);
 
   const profileQuery = useQuery({
     queryKey: [...MY_PROFILE_QUERY_KEY, firebaseUser?.uid ?? 'anon'],
@@ -202,16 +205,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await queryClient.invalidateQueries({ queryKey: MY_PROFILE_QUERY_KEY });
   }, [queryClient]);
 
-  const signOut = useCallback(async () => {
-    markSkippedGuestModal();
-    if (auth.currentUser?.uid) {
-      await setUserOffline(auth.currentUser.uid);
-    }
-    await firebaseSignOut(auth);
-    queryClient.removeQueries({ type: 'inactive' });
-    void queryClient.resetQueries();
-    setAuthModalOpen(false);
-  }, [queryClient]);
+  const signOut = useCallback(
+    async (options?: { skipOfflineWrite?: boolean }) => {
+      markSkippedGuestModal();
+      const uid = auth.currentUser?.uid;
+      if (uid) {
+        if (options?.skipOfflineWrite) {
+          await cancelPresenceOnDisconnect(uid);
+        } else {
+          await setUserOffline(uid);
+        }
+      }
+      await firebaseSignOut(auth);
+      queryClient.removeQueries({ type: 'inactive' });
+      void queryClient.resetQueries();
+      setAuthModalOpen(false);
+    },
+    [queryClient],
+  );
 
   const isPasswordProvider = useMemo(() => {
     return Boolean(
