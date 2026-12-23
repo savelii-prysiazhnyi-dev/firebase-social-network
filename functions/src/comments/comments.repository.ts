@@ -40,6 +40,7 @@ export interface PaginatedCommentRecords {
 export interface CreateCommentResult {
   record: CommentRecord;
   postAuthorId: string | null;
+  postTitle: string;
   parentCommentAuthorId: string | null;
 }
 
@@ -107,6 +108,8 @@ export class CommentsRepository {
         typeof postData.authorId === 'string' && postData.authorId
           ? postData.authorId
           : null;
+      const postTitle =
+        typeof postData.title === 'string' ? postData.title : '';
       const likesCount = this.toCount(postData.likesCount);
       const dislikesCount = this.toCount(postData.dislikesCount);
       const commentsCount = this.toCount(postData.commentsCount);
@@ -162,6 +165,7 @@ export class CommentsRepository {
           updatedAt: iso,
         },
         postAuthorId,
+        postTitle,
         parentCommentAuthorId,
       };
     });

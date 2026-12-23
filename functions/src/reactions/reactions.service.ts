@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { AuthenticatedUser } from '../common/types/authenticated-user.type.js';
-import { RealtimeService } from '../realtime/realtime.service.js';
+import { NotificationsService } from '../realtime/notifications.service.js';
 import type {
   ReactionMutationResponse,
   SetReactionInput,
@@ -11,7 +11,7 @@ import { ReactionsRepository } from './reactions.repository.js';
 export class ReactionsService {
   constructor(
     private readonly reactionsRepository: ReactionsRepository,
-    private readonly realtimeService: RealtimeService,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
   async setReaction(
@@ -30,9 +30,13 @@ export class ReactionsService {
       result.postAuthorId &&
       result.postAuthorId !== user.uid
     ) {
-      await this.realtimeService.incrementUnreadNotifications(
-        result.postAuthorId,
-      );
+      await this.notificationsService.notify({
+        recipientUid: result.postAuthorId,
+        actorId: user.uid,
+        type: input.type,
+        postId,
+        postTitle: result.postTitle,
+      });
     }
 
     return result.response;

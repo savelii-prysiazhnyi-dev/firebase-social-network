@@ -11,6 +11,7 @@ const REACTIONS_SUBCOLLECTION = 'reactions';
 export interface SetReactionResult {
   response: ReactionMutationResponse;
   postAuthorId: string | null;
+  postTitle: string;
   changed: boolean;
 }
 
@@ -42,6 +43,8 @@ export class ReactionsRepository {
         typeof postData.authorId === 'string' && postData.authorId
           ? postData.authorId
           : null;
+      const postTitle =
+        typeof postData.title === 'string' ? postData.title : '';
       const likesCount = this.toCount(postData.likesCount);
       const dislikesCount = this.toCount(postData.dislikesCount);
       const commentsCount = this.toCount(postData.commentsCount);
@@ -70,6 +73,7 @@ export class ReactionsRepository {
             hotScore: currentHotScore,
           },
           postAuthorId,
+          postTitle,
           changed: false,
         };
       }
@@ -123,6 +127,7 @@ export class ReactionsRepository {
           hotScore: nextHotScore,
         },
         postAuthorId,
+        postTitle,
         changed: true,
       };
     });

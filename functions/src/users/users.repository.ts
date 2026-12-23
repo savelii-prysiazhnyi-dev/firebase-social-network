@@ -162,8 +162,8 @@ export class UsersRepository {
       }
     }
 
-    // 4. Delete user profile document
-    await db.collection(USERS_COLLECTION).doc(uid).delete();
+    // 4. Recursively delete user profile document and subcollections (e.g. notifications)
+    await db.recursiveDelete(db.collection(USERS_COLLECTION).doc(uid));
 
     // 5. Best-effort delete user's Storage objects
     await this.deleteStoragePrefix(`avatars/${uid}/`);

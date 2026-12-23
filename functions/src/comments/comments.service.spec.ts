@@ -1,11 +1,11 @@
 import { NotFoundException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthenticatedUser } from '../common/types/authenticated-user.type.js';
+import type { NotificationsService } from '../realtime/notifications.service.js';
 import type {
   CommentRecord,
   CommentsRepository,
 } from './comments.repository.js';
-import type { RealtimeService } from '../realtime/realtime.service.js';
 import { CommentsService } from './comments.service.js';
 
 function makeUser(uid = 'uid-alice'): AuthenticatedUser {
@@ -48,8 +48,8 @@ describe('CommentsService', () => {
     deleteOwnedTransactional: ReturnType<typeof vi.fn>;
     findAuthorsByUids: ReturnType<typeof vi.fn>;
   };
-  let realtime: {
-    incrementUnreadNotifications: ReturnType<typeof vi.fn>;
+  let notifications: {
+    notify: ReturnType<typeof vi.fn>;
   };
   let service: CommentsService;
 
@@ -71,12 +71,12 @@ describe('CommentsService', () => {
           ]),
         ),
     };
-    realtime = {
-      incrementUnreadNotifications: vi.fn().mockResolvedValue(undefined),
+    notifications = {
+      notify: vi.fn().mockResolvedValue(undefined),
     };
     service = new CommentsService(
       repo as unknown as CommentsRepository,
-      realtime as unknown as RealtimeService,
+      notifications as unknown as NotificationsService,
     );
   });
 
@@ -115,6 +115,7 @@ describe('CommentsService', () => {
     repo.createTransactional.mockResolvedValue({
       record: makeComment({ parentCommentId: 'parent-1' }),
       postAuthorId: 'uid-bob',
+      postTitle: 'Bob Post Title',
       parentCommentAuthorId: 'uid-carol',
     });
 
@@ -131,13 +132,25 @@ describe('CommentsService', () => {
       text: 'Nice post!',
       parentCommentId: 'parent-1',
     });
-    expect(realtime.incrementUnreadNotifications).toHaveBeenCalledTimes(2);
-    expect(realtime.incrementUnreadNotifications).toHaveBeenCalledWith(
-      'uid-bob',
-    );
-    expect(realtime.incrementUnreadNotifications).toHaveBeenCalledWith(
-      'uid-carol',
-    );
+    expect(notifications.notify).toHaveBeenCalledTimes(2);
+    expect(notifications.notify).toHaveBeenCalledWith({
+      recipientUid: 'uid-bob',
+      actorId: 'uid-alice',
+      type: 'comment',
+      postId: 'post-1',
+      postTitle: 'Bob Post Title',
+      commentId: 'comment-1',
+      commentPreview: 'Nice post!',
+    });
+    expect(notifications.notify).toHaveBeenCalledWith({
+      recipientUid: 'uid-carol',
+      actorId: 'uid-alice',
+      type: 'reply',
+      postId: 'post-1',
+      postTitle: 'Bob Post Title',
+      commentId: 'comment-1',
+      commentPreview: 'Nice post!',
+    });
   });
 
   it('delegates update and delete to repository', async () => {

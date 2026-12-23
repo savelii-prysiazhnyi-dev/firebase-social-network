@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { AuthenticatedUser } from '../common/types/authenticated-user.type.js';
 import type { PostAuthorSummary } from '../posts/dto/post.schemas.js';
-import { RealtimeService } from '../realtime/realtime.service.js';
+import { NotificationsService } from '../realtime/notifications.service.js';
 import {
   type CommentRecord,
   CommentsRepository,
@@ -18,7 +18,7 @@ import type {
 export class CommentsService {
   constructor(
     private readonly commentsRepository: CommentsRepository,
-    private readonly realtimeService: RealtimeService,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
   async listComments(
@@ -62,7 +62,7 @@ export class CommentsService {
     postId: string,
     input: CreateCommentInput,
   ): Promise<CommentResponse> {
-    const { record, postAuthorId, parentCommentAuthorId } =
+    const { record, postAuthorId, postTitle, parentCommentAuthorId } =
       await this.commentsRepository.createTransactional({
         postId,
         authorId: user.uid,
@@ -70,16 +70,24 @@ export class CommentsService {
         parentCommentId: input.parentCommentId ?? null,
       });
 
-    const recipientUids = new Set<string>();
+    const recipientTypes = new Map<string, 'comment' | 'reply'>();
     if (postAuthorId && postAuthorId !== user.uid) {
-      recipientUids.add(postAuthorId);
+      recipientTypes.set(postAuthorId, 'comment');
     }
     if (parentCommentAuthorId && parentCommentAuthorId !== user.uid) {
-      recipientUids.add(parentCommentAuthorId);
+      recipientTypes.set(parentCommentAuthorId, 'reply');
     }
     await Promise.all(
-      [...recipientUids].map(recipientUid =>
-        this.realtimeService.incrementUnreadNotifications(recipientUid),
+      [...recipientTypes.entries()].map(([recipientUid, type]) =>
+        this.notificationsService.notify({
+          recipientUid,
+          actorId: user.uid,
+          type,
+          postId,
+          postTitle,
+          commentId: record.id,
+          commentPreview: record.text,
+        }),
       ),
     );
 

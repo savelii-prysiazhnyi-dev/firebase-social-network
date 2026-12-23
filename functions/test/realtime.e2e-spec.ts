@@ -87,7 +87,9 @@ describe('Realtime Database Integration (e2e)', () => {
     }
     for (const uid of [aliceUid, bobUid]) {
       try {
-        await ctx.firebase.firestore.collection('users').doc(uid).delete();
+        await ctx.firebase.firestore.recursiveDelete(
+          ctx.firebase.firestore.collection('users').doc(uid),
+        );
       } catch {
         // Ignore
       }
@@ -166,7 +168,46 @@ describe('Realtime Database Integration (e2e)', () => {
       .get();
     expect(aliceNotifAfterComment.val()).toBe(2);
 
-    // 5. Alice marks notifications as read → unreadCount = 0
+    // 4b. Alice lists notifications → receives both newest-first with hydrated actor
+    const listRes = await request(ctx.app.getHttpServer())
+      .get('/api/notifications?limit=10')
+      .set('Authorization', `Bearer ${aliceToken}`)
+      .expect(200);
+    const listBody = listRes.body as {
+      items: Array<{
+        id: string;
+        type: string;
+        postId: string;
+        postTitle: string;
+        commentPreview: string | null;
+        read: boolean;
+        actor: { uid: string; displayName: string };
+      }>;
+      nextCursor: string | null;
+    };
+    expect(listBody.items).toHaveLength(2);
+    expect(listBody.items[0].type).toBe('comment');
+    expect(listBody.items[0].postId).toBe(createdPostId);
+    expect(listBody.items[0].postTitle).toBe('RTDB Signal Post');
+    expect(listBody.items[0].commentPreview).toBe('Great realtime post!');
+    expect(listBody.items[0].actor.uid).toBe(bobUid);
+    expect(listBody.items[0].actor.displayName).toBe('Bob Realtime');
+    expect(listBody.items[0].read).toBe(false);
+    expect(listBody.items[1].type).toBe('like');
+    expect(listBody.items[1].read).toBe(false);
+
+    // 4c. Alice marks a single notification read → unreadCount = 1
+    await request(ctx.app.getHttpServer())
+      .post(`/api/notifications/${listBody.items[0].id}/read`)
+      .set('Authorization', `Bearer ${aliceToken}`)
+      .expect(200);
+
+    const aliceNotifAfterSingleRead = await rtdb
+      .ref(`notifications/${aliceUid}/unreadCount`)
+      .get();
+    expect(aliceNotifAfterSingleRead.val()).toBe(1);
+
+    // 5. Alice marks all notifications as read → unreadCount = 0 and all items read
     const markReadRes = await request(ctx.app.getHttpServer())
       .post('/api/notifications/read')
       .set('Authorization', `Bearer ${aliceToken}`)
@@ -177,6 +218,15 @@ describe('Realtime Database Integration (e2e)', () => {
       .ref(`notifications/${aliceUid}/unreadCount`)
       .get();
     expect(aliceNotifAfterRead.val()).toBe(0);
+
+    const listAfterReadRes = await request(ctx.app.getHttpServer())
+      .get('/api/notifications')
+      .set('Authorization', `Bearer ${aliceToken}`)
+      .expect(200);
+    const listAfterRead = listAfterReadRes.body as {
+      items: Array<{ read: boolean }>;
+    };
+    expect(listAfterRead.items.every(item => item.read)).toBe(true);
 
     // 6. Seed status/{bobUid} and delete Bob's account → RTDB nodes cleaned up
     await rtdb

@@ -40,6 +40,27 @@ export class RealtimeService {
     }
   }
 
+  async decrementUnreadNotifications(uid: string): Promise<void> {
+    const db = this.firebase.database;
+    if (!db || !uid) {
+      return;
+    }
+
+    try {
+      await db
+        .ref(`notifications/${uid}/unreadCount`)
+        .transaction((current: unknown) => {
+          const n =
+            typeof current === 'number' && Number.isFinite(current)
+              ? Math.floor(current)
+              : 0;
+          return Math.max(0, n - 1);
+        });
+    } catch (err) {
+      this.logFailure('decrementUnreadNotifications', err);
+    }
+  }
+
   async markNotificationsRead(uid: string): Promise<void> {
     const db = this.firebase.database;
     if (!db || !uid) {
