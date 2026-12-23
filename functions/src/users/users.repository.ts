@@ -347,6 +347,7 @@ export class UsersRepository {
       }
 
       const now = Timestamp.now();
+      const wasAlreadyDeleted = commentData.isDeleted === true;
       const repliesCount =
         typeof commentData.repliesCount === 'number'
           ? commentData.repliesCount
@@ -359,10 +360,12 @@ export class UsersRepository {
           isDeleted: true,
           updatedAt: now,
         });
-        return;
+        if (wasAlreadyDeleted) {
+          return;
+        }
+      } else {
+        tx.delete(commentRef);
       }
-
-      tx.delete(commentRef);
 
       const likesCount =
         typeof postData.likesCount === 'number' ? postData.likesCount : 0;
@@ -383,6 +386,10 @@ export class UsersRepository {
         commentsCount: nextCommentsCount,
         hotScore,
       });
+
+      if (repliesCount > 0) {
+        return;
+      }
 
       if (parentRef && parentSnap?.exists) {
         const parentData = parentSnap.data() ?? {};

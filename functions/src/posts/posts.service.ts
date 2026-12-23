@@ -4,6 +4,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import type { ConfigType } from '@nestjs/config';
 import type { AuthenticatedUser } from '../common/types/authenticated-user.type.js';
@@ -126,6 +127,11 @@ export class PostsService {
           records,
           algoliaPage.nextCursor,
           currentUser?.uid,
+        );
+      }
+      if (this.algoliaService.isAlgoliaCursor(query.cursor)) {
+        throw new ServiceUnavailableException(
+          'Search service temporarily unavailable, please retry',
         );
       }
     }

@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import type { AuthenticatedUser } from '../common/types/authenticated-user.type.js';
 import type { PostAuthorSummary } from '../posts/dto/post.schemas.js';
 import { NotificationsService } from '../realtime/notifications.service.js';
+import { AlgoliaService } from '../search/algolia.service.js';
 import {
   type CommentRecord,
   CommentsRepository,
@@ -19,6 +20,7 @@ export class CommentsService {
   constructor(
     private readonly commentsRepository: CommentsRepository,
     private readonly notificationsService: NotificationsService,
+    private readonly algoliaService: AlgoliaService,
   ) {}
 
   async listComments(
@@ -62,13 +64,18 @@ export class CommentsService {
     postId: string,
     input: CreateCommentInput,
   ): Promise<CommentResponse> {
-    const { record, postAuthorId, postTitle, parentCommentAuthorId } =
-      await this.commentsRepository.createTransactional({
-        postId,
-        authorId: user.uid,
-        text: input.text,
-        parentCommentId: input.parentCommentId ?? null,
-      });
+    const {
+      record,
+      postAuthorId,
+      postTitle,
+      postHotScore,
+      parentCommentAuthorId,
+    } = await this.commentsRepository.createTransactional({
+      postId,
+      authorId: user.uid,
+      text: input.text,
+      parentCommentId: input.parentCommentId ?? null,
+    });
 
     const recipientTypes = new Map<string, 'comment' | 'reply'>();
     if (postAuthorId && postAuthorId !== user.uid) {
@@ -77,8 +84,9 @@ export class CommentsService {
     if (parentCommentAuthorId && parentCommentAuthorId !== user.uid) {
       recipientTypes.set(parentCommentAuthorId, 'reply');
     }
-    await Promise.all(
-      [...recipientTypes.entries()].map(([recipientUid, type]) =>
+    await Promise.all([
+      this.algoliaService.partialUpdateHotScore(postId, postHotScore),
+      ...[...recipientTypes.entries()].map(([recipientUid, type]) =>
         this.notificationsService.notify({
           recipientUid,
           actorId: user.uid,
@@ -89,7 +97,7 @@ export class CommentsService {
           commentPreview: record.text,
         }),
       ),
-    );
+    ]);
 
     const authors = await this.commentsRepository.findAuthorsByUids([user.uid]);
     const author = authors.get(user.uid) ?? {

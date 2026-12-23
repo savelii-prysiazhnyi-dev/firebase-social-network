@@ -290,7 +290,7 @@ export function SettingsPage() {
     setDeleteError(null);
     try {
       if (isPasswordProvider && user.email) {
-        if (!deletePassword.trim()) {
+        if (!deletePassword) {
           setDeleteError('Please enter your current password to confirm.');
           return;
         }
@@ -299,7 +299,11 @@ export function SettingsPage() {
           EmailAuthProvider.credential(user.email, deletePassword),
         );
       } else if (isGoogleProvider) {
-        await reauthenticateWithPopup(user, new GoogleAuthProvider());
+        const provider = new GoogleAuthProvider();
+        if (user.email) {
+          provider.setCustomParameters({ login_hint: user.email });
+        }
+        await reauthenticateWithPopup(user, provider);
       } else if (isPhoneProvider) {
         if (!deletePhoneConfirmation) {
           setDeleteError('Request a verification code first.');
@@ -310,6 +314,11 @@ export function SettingsPage() {
           return;
         }
         await deletePhoneConfirmation.confirm(deleteOtpCode.trim());
+      } else {
+        setDeleteError(
+          'Unable to verify your sign-in provider. Please sign out and sign in again before deleting your account.',
+        );
+        return;
       }
       await executeAccountDeletion();
     } catch (err) {

@@ -61,6 +61,20 @@ export class AlgoliaService {
     }
   }
 
+  async partialUpdateHotScore(postId: string, hotScore: number): Promise<void> {
+    if (!this.client || !postId) return;
+    try {
+      await this.client.partialUpdateObject({
+        indexName: this.indexName,
+        objectID: postId,
+        attributesToUpdate: { hotScore },
+        createIfNotExists: false,
+      });
+    } catch (err) {
+      this.logFailure('partialUpdateHotScore', err);
+    }
+  }
+
   async deletePost(postId: string): Promise<void> {
     if (!this.client || !postId) return;
     try {
@@ -123,6 +137,18 @@ export class AlgoliaService {
     } catch (err) {
       this.logFailure('searchPosts', err);
       return null;
+    }
+  }
+
+  isAlgoliaCursor(raw?: string): boolean {
+    if (!raw) return false;
+    try {
+      const parsed = JSON.parse(
+        Buffer.from(raw, 'base64url').toString('utf8'),
+      ) as Record<string, unknown>;
+      return parsed.mode === 'algolia';
+    } catch {
+      return false;
     }
   }
 

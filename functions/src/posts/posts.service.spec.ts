@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ForbiddenException,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthenticatedUser } from '../common/types/authenticated-user.type.js';
@@ -69,6 +70,7 @@ describe('PostsService', () => {
     upsertPost: ReturnType<typeof vi.fn>;
     deletePost: ReturnType<typeof vi.fn>;
     searchPosts: ReturnType<typeof vi.fn>;
+    isAlgoliaCursor: ReturnType<typeof vi.fn>;
   };
   let service: PostsService;
 
@@ -104,6 +106,7 @@ describe('PostsService', () => {
       upsertPost: vi.fn().mockResolvedValue(undefined),
       deletePost: vi.fn().mockResolvedValue(undefined),
       searchPosts: vi.fn().mockResolvedValue(null),
+      isAlgoliaCursor: vi.fn().mockReturnValue(false),
     };
     service = new PostsService(
       repo as unknown as PostsRepository,
@@ -278,7 +281,7 @@ describe('PostsService', () => {
     expect(res.nextCursor).toBe('cursor-next');
     expect(repo.findFeed).not.toHaveBeenCalled();
 
-    // Fallback when Algolia returns null
+    // Fallback when Algolia returns null on page 1
     algolia.searchPosts.mockResolvedValueOnce(null);
     repo.findFeed.mockResolvedValueOnce({ items: [rec], nextCursor: null });
     const fallback = await service.listFeed({
@@ -288,5 +291,17 @@ describe('PostsService', () => {
     });
     expect(fallback.items[0].id).toBe('post-algolia-1');
     expect(repo.findFeed).toHaveBeenCalledTimes(1);
+
+    // Throws 503 instead of 400 when Algolia fails mid-pagination with an Algolia cursor
+    algolia.searchPosts.mockResolvedValueOnce(null);
+    algolia.isAlgoliaCursor.mockReturnValueOnce(true);
+    await expect(
+      service.listFeed({
+        sort: 'hot',
+        limit: 10,
+        q: 'algolia',
+        cursor: 'algolia-page-2-cursor',
+      }),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
 });

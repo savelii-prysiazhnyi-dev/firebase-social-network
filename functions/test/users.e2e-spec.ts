@@ -326,7 +326,7 @@ describe('Users endpoints (e2e)', () => {
         .set('Authorization', `Bearer ${actorToken}`)
         .expect(204);
 
-      // Verify post counters were decremented (like: 1->0, comments: 3->2 because leaf hard-deleted & parent soft-deleted)
+      // Verify post counters were decremented (like: 1->0, comments: 3->1 because actor's leaf & soft-deleted parent both decrement commentsCount)
       const afterPostRes = await request(server)
         .get(`/api/posts/${postId}`)
         .expect(200);
@@ -335,7 +335,7 @@ describe('Users endpoints (e2e)', () => {
         commentsCount: number;
       };
       expect(afterPost.likesCount).toBe(0);
-      expect(afterPost.commentsCount).toBe(2);
+      expect(afterPost.commentsCount).toBe(1);
 
       // Verify parent comment was soft-deleted so owner's reply is not orphaned
       const commentsRes = await request(server)

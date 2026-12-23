@@ -2,6 +2,7 @@ import { NotFoundException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthenticatedUser } from '../common/types/authenticated-user.type.js';
 import type { NotificationsService } from '../realtime/notifications.service.js';
+import type { AlgoliaService } from '../search/algolia.service.js';
 import type { ReactionsRepository } from './reactions.repository.js';
 import { ReactionsService } from './reactions.service.js';
 
@@ -27,6 +28,9 @@ describe('ReactionsService', () => {
   let notifications: {
     notify: ReturnType<typeof vi.fn>;
   };
+  let algolia: {
+    partialUpdateHotScore: ReturnType<typeof vi.fn>;
+  };
   let service: ReactionsService;
 
   beforeEach(() => {
@@ -37,9 +41,13 @@ describe('ReactionsService', () => {
     notifications = {
       notify: vi.fn().mockResolvedValue(undefined),
     };
+    algolia = {
+      partialUpdateHotScore: vi.fn().mockResolvedValue(undefined),
+    };
     service = new ReactionsService(
       repo as unknown as ReactionsRepository,
       notifications as unknown as NotificationsService,
+      algolia as unknown as AlgoliaService,
     );
   });
 

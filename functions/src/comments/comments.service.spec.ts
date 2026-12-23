@@ -2,6 +2,7 @@ import { NotFoundException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthenticatedUser } from '../common/types/authenticated-user.type.js';
 import type { NotificationsService } from '../realtime/notifications.service.js';
+import type { AlgoliaService } from '../search/algolia.service.js';
 import type {
   CommentRecord,
   CommentsRepository,
@@ -51,6 +52,9 @@ describe('CommentsService', () => {
   let notifications: {
     notify: ReturnType<typeof vi.fn>;
   };
+  let algolia: {
+    partialUpdateHotScore: ReturnType<typeof vi.fn>;
+  };
   let service: CommentsService;
 
   beforeEach(() => {
@@ -74,9 +78,13 @@ describe('CommentsService', () => {
     notifications = {
       notify: vi.fn().mockResolvedValue(undefined),
     };
+    algolia = {
+      partialUpdateHotScore: vi.fn().mockResolvedValue(undefined),
+    };
     service = new CommentsService(
       repo as unknown as CommentsRepository,
       notifications as unknown as NotificationsService,
+      algolia as unknown as AlgoliaService,
     );
   });
 
@@ -116,6 +124,7 @@ describe('CommentsService', () => {
       record: makeComment({ parentCommentId: 'parent-1' }),
       postAuthorId: 'uid-bob',
       postTitle: 'Bob Post Title',
+      postHotScore: 42000,
       parentCommentAuthorId: 'uid-carol',
     });
 

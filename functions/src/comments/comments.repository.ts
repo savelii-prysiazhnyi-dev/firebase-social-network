@@ -41,6 +41,7 @@ export interface CreateCommentResult {
   record: CommentRecord;
   postAuthorId: string | null;
   postTitle: string;
+  postHotScore: number;
   parentCommentAuthorId: string | null;
 }
 
@@ -166,6 +167,7 @@ export class CommentsRepository {
         },
         postAuthorId,
         postTitle,
+        postHotScore: nextHotScore,
         parentCommentAuthorId,
       };
     });
