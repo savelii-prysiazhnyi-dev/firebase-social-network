@@ -39,6 +39,13 @@ function validatePhotoPairing(
       message: 'photoStoragePath must be null when clearing photoURL',
     });
   }
+  if (data.photoStoragePath === null && data.photoURL !== null) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['photoURL'],
+      message: 'photoURL must be null when clearing photoStoragePath',
+    });
+  }
 }
 
 export const createPostSchema = z

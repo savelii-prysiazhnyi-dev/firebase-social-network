@@ -1,11 +1,17 @@
 import {
   BadRequestException,
   ForbiddenException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import type { ConfigType } from '@nestjs/config';
 import type { AuthenticatedUser } from '../common/types/authenticated-user.type.js';
-import { assertTrustedStoragePhotoUrl } from '../common/utils/storage-url.util.js';
+import {
+  assertTrustedStoragePhotoUrl,
+  isTrustedGoogleAvatarUrl,
+} from '../common/utils/storage-url.util.js';
+import { firebaseConfig } from '../config/firebase.config.js';
 import { RealtimeService } from '../realtime/realtime.service.js';
 import { AlgoliaService } from '../search/algolia.service.js';
 import type {
@@ -16,7 +22,8 @@ import type {
 } from './dto/user.schemas.js';
 import { type UpdateUserRecord, UsersRepository } from './users.repository.js';
 
-const AVATAR_FILE_SEGMENT_REGEX = /^[a-zA-Z0-9._-]+$/;
+const AVATAR_FILE_SEGMENT_REGEX =
+  /^[a-zA-Z0-9_-]{1,120}\.(jpg|jpeg|png|webp|gif)$/;
 const DELETE_ACCOUNT_MAX_AUTH_AGE_SECONDS = 300;
 
 @Injectable()
@@ -25,6 +32,8 @@ export class UsersService {
     private readonly usersRepository: UsersRepository,
     private readonly realtimeService: RealtimeService,
     private readonly algoliaService: AlgoliaService,
+    @Inject(firebaseConfig.KEY)
+    private readonly fbConfig: ConfigType<typeof firebaseConfig>,
   ) {}
 
   async syncProfile(
@@ -73,14 +82,21 @@ export class UsersService {
   ): Promise<UserProfileResponse> {
     const current = await this.getMyProfile(user);
 
-    if (typeof input.photoURL === 'string') {
-      assertTrustedStoragePhotoUrl(input.photoURL, true);
-    }
     if (
       input.photoStoragePath !== undefined &&
       input.photoStoragePath !== null
     ) {
       this.assertValidAvatarStoragePath(user.uid, input.photoStoragePath);
+    }
+    if (typeof input.photoURL === 'string') {
+      assertTrustedStoragePhotoUrl(input.photoURL, {
+        expectedBucket: this.fbConfig.storageBucket,
+        expectedStoragePath:
+          typeof input.photoStoragePath === 'string'
+            ? input.photoStoragePath
+            : null,
+        allowGoogleAvatar: true,
+      });
     }
 
     const nextFirstName = input.firstName ?? current.firstName;
@@ -102,7 +118,7 @@ export class UsersService {
     }
     if (input.photoURL !== undefined) {
       patch.photoURL = input.photoURL;
-      if (input.photoURL === null) {
+      if (input.photoURL === null || isTrustedGoogleAvatarUrl(input.photoURL)) {
         patch.photoStoragePath = null;
       }
     }

@@ -72,6 +72,11 @@ describe('UsersService', () => {
       repo as unknown as UsersRepository,
       realtime as unknown as RealtimeService,
       algolia as unknown as AlgoliaService,
+      {
+        projectId: 'demo',
+        storageBucket: 'demo.appspot.com',
+        databaseURL: undefined,
+      },
     );
   });
 
@@ -125,21 +130,21 @@ describe('UsersService', () => {
   });
 
   it('updateMyProfile deletes replaced avatar from Storage and syncs Auth profile', async () => {
-    const oldAvatarUrl =
-      'https://firebasestorage.googleapis.com/v0/b/demo.appspot.com/o/old.png';
-    const newAvatarUrl =
-      'https://firebasestorage.googleapis.com/v0/b/demo.appspot.com/o/new.png';
+    const oldPath = 'avatars/uid-1/old.png';
+    const newPath = 'avatars/uid-1/new.png';
+    const oldAvatarUrl = `https://firebasestorage.googleapis.com/v0/b/demo.appspot.com/o/${encodeURIComponent(oldPath)}?alt=media`;
+    const newAvatarUrl = `https://firebasestorage.googleapis.com/v0/b/demo.appspot.com/o/${encodeURIComponent(newPath)}?alt=media`;
     const existingWithAvatar: UserProfileResponse = {
       ...baseProfile,
       photoURL: oldAvatarUrl,
-      photoStoragePath: 'avatars/uid-1/old.png',
+      photoStoragePath: oldPath,
     };
     const updatedProfile: UserProfileResponse = {
       ...existingWithAvatar,
       firstName: 'Robert',
       displayName: 'Robert Crown',
       photoURL: newAvatarUrl,
-      photoStoragePath: 'avatars/uid-1/new.png',
+      photoStoragePath: newPath,
     };
 
     repo.findByUid.mockResolvedValue(existingWithAvatar);
@@ -148,17 +153,42 @@ describe('UsersService', () => {
     const result = await service.updateMyProfile(mockUser, {
       firstName: 'Robert',
       photoURL: newAvatarUrl,
-      photoStoragePath: 'avatars/uid-1/new.png',
+      photoStoragePath: newPath,
     });
 
     expect(repo.syncAuthProfile).toHaveBeenCalledWith('uid-1', {
       displayName: 'Robert Crown',
       photoURL: newAvatarUrl,
     });
+    expect(repo.deleteStorageObject).toHaveBeenCalledWith(oldPath);
+    expect(result.displayName).toBe('Robert Crown');
+  });
+
+  it('updateMyProfile clears photoStoragePath when switching to a Google avatar URL', async () => {
+    const existingWithAvatar: UserProfileResponse = {
+      ...baseProfile,
+      photoURL: `https://firebasestorage.googleapis.com/v0/b/demo.appspot.com/o/${encodeURIComponent('avatars/uid-1/old.png')}?alt=media`,
+      photoStoragePath: 'avatars/uid-1/old.png',
+    };
+    const googleAvatar = 'https://lh3.googleusercontent.com/a/new-google-pic';
+    repo.findByUid.mockResolvedValue(existingWithAvatar);
+    repo.update.mockResolvedValue({
+      ...existingWithAvatar,
+      photoURL: googleAvatar,
+      photoStoragePath: null,
+    });
+
+    await service.updateMyProfile(mockUser, {
+      photoURL: googleAvatar,
+    });
+
+    expect(repo.update).toHaveBeenCalledWith('uid-1', {
+      photoURL: googleAvatar,
+      photoStoragePath: null,
+    });
     expect(repo.deleteStorageObject).toHaveBeenCalledWith(
       'avatars/uid-1/old.png',
     );
-    expect(result.displayName).toBe('Robert Crown');
   });
 
   it('getPublicProfile omits private email and photoStoragePath', async () => {

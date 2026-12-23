@@ -55,6 +55,17 @@ export const updateProfileSchema = z
         message: 'photoStoragePath must be null when clearing photoURL',
       });
     }
+    if (
+      data.photoStoragePath === null &&
+      data.photoURL !== null &&
+      !(hasUrl && isTrustedGoogleAvatarUrl(data.photoURL!))
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['photoURL'],
+        message: 'photoURL must be null when clearing photoStoragePath',
+      });
+    }
   });
 
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;

@@ -1,11 +1,14 @@
 import {
   BadRequestException,
   ForbiddenException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import type { ConfigType } from '@nestjs/config';
 import type { AuthenticatedUser } from '../common/types/authenticated-user.type.js';
 import { assertTrustedStoragePhotoUrl } from '../common/utils/storage-url.util.js';
+import { firebaseConfig } from '../config/firebase.config.js';
 import type {
   CreatePostInput,
   ListPostsQuery,
@@ -26,7 +29,8 @@ import { buildSearchTokens } from './utils/search-tokens.util.js';
 import { RealtimeService } from '../realtime/realtime.service.js';
 import { AlgoliaService } from '../search/algolia.service.js';
 
-const POST_FILE_SEGMENT_REGEX = /^[a-zA-Z0-9._-]+$/;
+const POST_FILE_SEGMENT_REGEX =
+  /^[a-zA-Z0-9_-]{1,120}\.(jpg|jpeg|png|webp|gif)$/;
 
 @Injectable()
 export class PostsService {
@@ -34,6 +38,8 @@ export class PostsService {
     private readonly postsRepository: PostsRepository,
     private readonly realtimeService: RealtimeService,
     private readonly algoliaService: AlgoliaService,
+    @Inject(firebaseConfig.KEY)
+    private readonly fbConfig: ConfigType<typeof firebaseConfig>,
   ) {}
 
   async createPost(
@@ -46,11 +52,15 @@ export class PostsService {
     const photoStoragePath =
       photoURL === null ? null : (input.photoStoragePath ?? null);
 
-    if (photoURL !== null) {
-      assertTrustedStoragePhotoUrl(photoURL, false);
-    }
     if (photoStoragePath !== null) {
       this.assertValidPostStoragePath(user.uid, postId, photoStoragePath);
+    }
+    if (photoURL !== null) {
+      assertTrustedStoragePhotoUrl(photoURL, {
+        expectedBucket: this.fbConfig.storageBucket,
+        expectedStoragePath: photoStoragePath,
+        allowGoogleAvatar: false,
+      });
     }
 
     const createdAtMs = Date.now();
@@ -192,14 +202,21 @@ export class PostsService {
       throw new ForbiddenException('You can only edit your own posts');
     }
 
-    if (typeof input.photoURL === 'string') {
-      assertTrustedStoragePhotoUrl(input.photoURL, false);
-    }
     if (
       input.photoStoragePath !== undefined &&
       input.photoStoragePath !== null
     ) {
       this.assertValidPostStoragePath(user.uid, postId, input.photoStoragePath);
+    }
+    if (typeof input.photoURL === 'string') {
+      assertTrustedStoragePhotoUrl(input.photoURL, {
+        expectedBucket: this.fbConfig.storageBucket,
+        expectedStoragePath:
+          typeof input.photoStoragePath === 'string'
+            ? input.photoStoragePath
+            : null,
+        allowGoogleAvatar: false,
+      });
     }
 
     const patch: UpdatePostRecord = {};

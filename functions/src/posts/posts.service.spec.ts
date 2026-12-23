@@ -107,16 +107,21 @@ describe('PostsService', () => {
       repo as unknown as PostsRepository,
       realtime as unknown as RealtimeService,
       algolia as unknown as AlgoliaService,
+      {
+        projectId: 'demo',
+        storageBucket: 'demo.appspot.com',
+        databaseURL: undefined,
+      },
     );
   });
 
   it('creates a post with valid photoStoragePath and hydrates author', async () => {
-    const validPhotoUrl =
-      'https://firebasestorage.googleapis.com/v0/b/demo.appspot.com/o/pic.jpg';
+    const storagePath = 'posts/uid-alice/post-custom-1/pic.jpg';
+    const validPhotoUrl = `https://firebasestorage.googleapis.com/v0/b/demo.appspot.com/o/${encodeURIComponent(storagePath)}?alt=media`;
     const record = makeRecord({
       id: 'post-custom-1',
       photoURL: validPhotoUrl,
-      photoStoragePath: 'posts/uid-alice/post-custom-1/pic.jpg',
+      photoStoragePath: storagePath,
     });
     repo.create.mockResolvedValue(record);
 
@@ -125,7 +130,7 @@ describe('PostsService', () => {
       title: 'Hello Chirp',
       text: 'First post!',
       photoURL: validPhotoUrl,
-      photoStoragePath: 'posts/uid-alice/post-custom-1/pic.jpg',
+      photoStoragePath: storagePath,
     });
 
     expect(res.id).toBe('post-custom-1');
@@ -179,24 +184,24 @@ describe('PostsService', () => {
   });
 
   it('deletes replaced storage photo on update', async () => {
-    const oldUrl =
-      'https://firebasestorage.googleapis.com/v0/b/demo.appspot.com/o/old.jpg';
-    const newUrl =
-      'https://firebasestorage.googleapis.com/v0/b/demo.appspot.com/o/new.jpg';
+    const oldPath = 'posts/uid-alice/post-12345678/old.jpg';
+    const newPath = 'posts/uid-alice/post-12345678/new.jpg';
+    const oldUrl = `https://firebasestorage.googleapis.com/v0/b/demo.appspot.com/o/${encodeURIComponent(oldPath)}?alt=media`;
+    const newUrl = `https://firebasestorage.googleapis.com/v0/b/demo.appspot.com/o/${encodeURIComponent(newPath)}?alt=media`;
     const existing = makeRecord({
       photoURL: oldUrl,
-      photoStoragePath: 'posts/uid-alice/post-12345678/old.jpg',
+      photoStoragePath: oldPath,
     });
     const updated = makeRecord({
       photoURL: newUrl,
-      photoStoragePath: 'posts/uid-alice/post-12345678/new.jpg',
+      photoStoragePath: newPath,
     });
     repo.findById.mockResolvedValue(existing);
     repo.update.mockResolvedValue(updated);
 
     const res = await service.updatePost(makeUser(), existing.id, {
       photoURL: newUrl,
-      photoStoragePath: 'posts/uid-alice/post-12345678/new.jpg',
+      photoStoragePath: newPath,
     });
 
     expect(res.photoStoragePath).toBe('posts/uid-alice/post-12345678/new.jpg');
