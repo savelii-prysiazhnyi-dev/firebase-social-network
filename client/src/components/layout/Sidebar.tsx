@@ -46,7 +46,7 @@ export function Sidebar({ onNewPostClick }: SidebarProps) {
   const signedIn = Boolean(firebaseUser && isVerified);
   const displayName =
     profile?.displayName || firebaseUser?.displayName || 'Account';
-  const { unreadCount, markAsRead } = useUnreadNotifications(
+  const { unreadCount } = useUnreadNotifications(
     signedIn ? (firebaseUser?.uid ?? null) : null,
   );
   const unreadBadge = formatUnreadBadge(unreadCount);
@@ -193,27 +193,32 @@ export function Sidebar({ onNewPostClick }: SidebarProps) {
         )}
 
         {signedIn && (
-          <button
-            type="button"
-            onClick={() => {
-              void markAsRead();
-              void navigate('/my-posts');
-            }}
-            className={`${ITEM} ${ITEM_IDLE} w-full justify-between`}
+          <NavLink
+            to="/notifications"
+            className={({ isActive }) =>
+              `${ITEM} ${isActive ? ITEM_ACTIVE : ITEM_IDLE} justify-between`
+            }
           >
-            <span className="flex items-center gap-2.5">
-              <NavIcon name="bell" active={Boolean(unreadBadge)} />
-              Notifications
-            </span>
-            {unreadBadge && (
-              <span
-                aria-label={`${unreadCount} unread notifications`}
-                className="inline-flex min-w-5 items-center justify-center rounded-full bg-accent-primary px-1.5 py-0.5 text-[11px] leading-none font-semibold text-white"
-              >
-                {unreadBadge}
-              </span>
+            {({ isActive }) => (
+              <>
+                <span className="flex items-center gap-2.5">
+                  <NavIcon
+                    name="bell"
+                    active={isActive || Boolean(unreadBadge)}
+                  />
+                  Notifications
+                </span>
+                {unreadBadge && (
+                  <span
+                    aria-label={`${unreadCount} unread notifications`}
+                    className="inline-flex min-w-5 items-center justify-center rounded-full bg-accent-primary px-1.5 py-0.5 text-[11px] leading-none font-semibold text-white"
+                  >
+                    {unreadBadge}
+                  </span>
+                )}
+              </>
             )}
-          </button>
+          </NavLink>
         )}
 
         {signedIn && (

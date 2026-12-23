@@ -7,6 +7,7 @@ import { MyPostsPage } from './features/posts/pages/MyPostsPage';
 import { PostDetailPage } from './features/posts/pages/PostDetailPage';
 import { PublicProfilePage } from './features/profile/pages/PublicProfilePage';
 import { SettingsPage } from './features/profile/pages/SettingsPage';
+import { NotificationsPage } from './features/realtime/pages/NotificationsPage';
 
 export function App() {
   return (
@@ -24,6 +25,14 @@ export function App() {
               }
             />
             <Route path="/posts/:id" element={<PostDetailPage />} />
+            <Route
+              path="/notifications"
+              element={
+                <ProtectedRoute>
+                  <NotificationsPage />
+                </ProtectedRoute>
+              }
+            />
             <Route
               path="/settings"
               element={

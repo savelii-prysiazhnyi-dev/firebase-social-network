@@ -72,3 +72,18 @@ export function formatUnreadBadge(count: number): string | null {
   }
   return count > 99 ? '99+' : String(Math.floor(count));
 }
+
+export function formatNotificationAction(
+  type: 'like' | 'dislike' | 'comment' | 'reply',
+): string {
+  switch (type) {
+    case 'like':
+      return 'liked your post';
+    case 'dislike':
+      return 'disliked your post';
+    case 'comment':
+      return 'commented on your post';
+    case 'reply':
+      return 'replied to your comment on';
+  }
+}

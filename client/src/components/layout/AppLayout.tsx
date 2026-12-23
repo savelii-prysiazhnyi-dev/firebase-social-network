@@ -100,7 +100,7 @@ export function AppLayout({ children }: AppLayoutProps) {
   const signedIn = Boolean(firebaseUser && isVerified);
   const displayName =
     profile?.displayName || firebaseUser?.displayName || 'Account';
-  const { unreadCount, markAsRead } = useUnreadNotifications(
+  const { unreadCount } = useUnreadNotifications(
     signedIn ? (firebaseUser?.uid ?? null) : null,
   );
   const unreadBadge = formatUnreadBadge(unreadCount);
@@ -143,30 +143,34 @@ export function AppLayout({ children }: AppLayoutProps) {
               <Icon name="search" size={17} />
             </button>
             {signedIn && (
-              <button
-                type="button"
+              <Link
+                to="/notifications"
                 aria-label={
                   unreadCount > 0
                     ? `${unreadCount} unread notifications`
                     : 'Notifications'
                 }
-                onClick={() => {
-                  void markAsRead();
-                  void navigate('/my-posts');
-                }}
-                className="relative flex h-9 w-9 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-bg-hover hover:text-text-primary"
+                className={`relative flex h-9 w-9 items-center justify-center rounded-lg transition-colors hover:bg-bg-hover hover:text-text-primary ${
+                  location.pathname === '/notifications'
+                    ? 'bg-bg-hover text-accent-primary'
+                    : 'text-text-muted'
+                }`}
               >
                 <Icon
                   name="bell"
                   size={17}
-                  className={unreadBadge ? 'text-accent-primary' : undefined}
+                  className={
+                    unreadBadge || location.pathname === '/notifications'
+                      ? 'text-accent-primary'
+                      : undefined
+                  }
                 />
                 {unreadBadge && (
                   <span className="absolute top-1 right-1 inline-flex min-w-4 items-center justify-center rounded-full bg-accent-primary px-1 text-[10px] leading-4 font-semibold text-white">
                     {unreadBadge}
                   </span>
                 )}
-              </button>
+              </Link>
             )}
             {signedIn && firebaseUser ? (
               <Link

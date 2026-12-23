@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   filterActiveTypers,
+  formatNotificationAction,
   formatPresenceLabel,
   formatTypingLabel,
   formatUnreadBadge,
@@ -48,5 +49,14 @@ describe('realtime-helpers', () => {
     expect(formatUnreadBadge(5)).toBe('5');
     expect(formatUnreadBadge(99)).toBe('99');
     expect(formatUnreadBadge(120)).toBe('99+');
+  });
+
+  it('formats notification action labels for all notification types', () => {
+    expect(formatNotificationAction('like')).toBe('liked your post');
+    expect(formatNotificationAction('dislike')).toBe('disliked your post');
+    expect(formatNotificationAction('comment')).toBe('commented on your post');
+    expect(formatNotificationAction('reply')).toBe(
+      'replied to your comment on',
+    );
   });
 });
