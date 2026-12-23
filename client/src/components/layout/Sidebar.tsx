@@ -7,7 +7,6 @@ import {
   useSearchParams,
 } from 'react-router-dom';
 import { useAuth } from '../../features/auth/hooks';
-import { useUnreadNotifications } from '../../features/realtime/hooks';
 import { formatUnreadBadge } from '../../features/realtime/lib/realtime-helpers';
 import { useDebounce } from '../../hooks/useDebounce';
 import { Avatar } from '../ui/Avatar';
@@ -17,6 +16,7 @@ import { Wordmark } from '../ui/Logo';
 
 interface SidebarProps {
   onNewPostClick: () => void;
+  unreadCount: number;
 }
 
 const ITEM =
@@ -35,7 +35,7 @@ function NavIcon({ name, active }: { name: IconName; active: boolean }) {
   );
 }
 
-export function Sidebar({ onNewPostClick }: SidebarProps) {
+export function Sidebar({ onNewPostClick, unreadCount }: SidebarProps) {
   const {
     firebaseUser,
     profile,
@@ -46,9 +46,6 @@ export function Sidebar({ onNewPostClick }: SidebarProps) {
   const signedIn = Boolean(firebaseUser && isVerified);
   const displayName =
     profile?.displayName || firebaseUser?.displayName || 'Account';
-  const { unreadCount } = useUnreadNotifications(
-    signedIn ? (firebaseUser?.uid ?? null) : null,
-  );
   const unreadBadge = formatUnreadBadge(unreadCount);
 
   const navigate = useNavigate();

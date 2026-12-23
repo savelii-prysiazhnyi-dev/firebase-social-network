@@ -12,19 +12,25 @@ import {
   serverTimestamp,
   set,
 } from 'firebase/database';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { rtdb } from '../../lib/firebase';
 import {
   fetchNotifications,
   markNotificationRead,
   markNotificationsRead,
 } from './api';
+import { filterActiveTypers, TYPING_STALE_MS } from './lib/realtime-helpers';
 import {
-  filterActiveTypers,
-  isValidEpochMs,
-  type PresenceState,
-  TYPING_STALE_MS,
-} from './lib/realtime-helpers';
+  getPresenceSnapshot,
+  type PresenceSnapshot,
+  subscribePresence,
+} from './presence-store';
 import type { PaginatedNotifications } from './types';
 
 export const notificationKeys = {
@@ -100,50 +106,14 @@ export function usePresenceSync(uid: string | null): void {
   }, [uid]);
 }
 
-export function useUserPresence(uid: string | undefined): {
-  state: PresenceState | null;
-  lastChanged: number | null;
-} {
-  const [presence, setPresence] = useState<{
-    state: PresenceState | null;
-    lastChanged: number | null;
-  }>({ state: null, lastChanged: null });
+export function useUserPresence(uid: string | undefined): PresenceSnapshot {
+  const subscribe = useCallback(
+    (onStoreChange: () => void) => subscribePresence(uid, onStoreChange),
+    [uid],
+  );
+  const getSnapshot = useCallback(() => getPresenceSnapshot(uid), [uid]);
 
-  useEffect(() => {
-    if (!rtdb || !uid) {
-      setPresence({ state: null, lastChanged: null });
-      return;
-    }
-
-    const statusRef = ref(rtdb, `status/${uid}`);
-    const unsubscribe = onValue(
-      statusRef,
-      snapshot => {
-        const val = snapshot.val() as {
-          state?: unknown;
-          lastChanged?: unknown;
-        } | null;
-        if (
-          val &&
-          (val.state === 'online' || val.state === 'offline') &&
-          isValidEpochMs(val.lastChanged)
-        ) {
-          setPresence({ state: val.state, lastChanged: val.lastChanged });
-        } else {
-          setPresence({ state: null, lastChanged: null });
-        }
-      },
-      () => {
-        setPresence({ state: null, lastChanged: null });
-      },
-    );
-
-    return () => {
-      unsubscribe();
-    };
-  }, [uid]);
-
-  return presence;
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
 
 export function useNewPostsSignal(

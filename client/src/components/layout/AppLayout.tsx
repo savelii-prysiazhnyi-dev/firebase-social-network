@@ -124,7 +124,7 @@ export function AppLayout({ children }: AppLayoutProps) {
 
   return (
     <div className="min-h-screen bg-bg-canvas text-text-primary">
-      <Sidebar onNewPostClick={handleNewPostClick} />
+      <Sidebar onNewPostClick={handleNewPostClick} unreadCount={unreadCount} />
 
       {/* Mobile top bar */}
       <header className="sticky top-0 z-20 border-b border-border-subtle bg-bg-canvas/85 px-4 backdrop-blur-md md:hidden">
