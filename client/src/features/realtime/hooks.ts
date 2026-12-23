@@ -21,6 +21,7 @@ import {
 } from './api';
 import {
   filterActiveTypers,
+  isValidEpochMs,
   type PresenceState,
   TYPING_STALE_MS,
 } from './lib/realtime-helpers';
@@ -92,7 +93,7 @@ export function useUserPresence(uid: string | undefined): {
         if (
           val &&
           (val.state === 'online' || val.state === 'offline') &&
-          typeof val.lastChanged === 'number'
+          isValidEpochMs(val.lastChanged)
         ) {
           setPresence({ state: val.state, lastChanged: val.lastChanged });
         } else {

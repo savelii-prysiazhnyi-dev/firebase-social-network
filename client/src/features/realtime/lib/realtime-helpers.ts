@@ -8,6 +8,16 @@ export interface TypingEntry {
 }
 
 export const TYPING_STALE_MS = 10_000;
+export const MAX_VALID_EPOCH_MS = 8.64e15;
+
+export function isValidEpochMs(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isFinite(value) &&
+    value >= 0 &&
+    value <= MAX_VALID_EPOCH_MS
+  );
+}
 
 export function formatPresenceLabel(
   state: PresenceState | null,
@@ -16,7 +26,7 @@ export function formatPresenceLabel(
   if (state === 'online') {
     return 'Online';
   }
-  if (state === 'offline' && typeof lastChanged === 'number') {
+  if (state === 'offline' && isValidEpochMs(lastChanged)) {
     const iso = new Date(lastChanged).toISOString();
     return `Last seen ${formatRelativeTime(iso)}`;
   }

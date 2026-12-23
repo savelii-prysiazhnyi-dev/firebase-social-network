@@ -532,7 +532,7 @@ export function SettingsPage() {
                 onChange={e => setDeleteOtpCode(e.target.value)}
               />
             )}
-            <div ref={deleteRecaptchaContainerRef} className="hidden" />
+            <div ref={deleteRecaptchaContainerRef} />
           </div>
         )}
 

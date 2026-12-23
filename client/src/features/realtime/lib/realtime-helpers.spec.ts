@@ -8,11 +8,14 @@ import {
 } from './realtime-helpers';
 
 describe('realtime-helpers', () => {
-  it('formats online and offline presence labels', () => {
+  it('formats online and offline presence labels and ignores out-of-range timestamps', () => {
     expect(formatPresenceLabel('online', Date.now())).toBe('Online');
     expect(formatPresenceLabel('offline', Date.now() - 120_000)).toMatch(
       /^Last seen /,
     );
+    expect(formatPresenceLabel('offline', 9e15)).toBeNull();
+    expect(formatPresenceLabel('offline', -1)).toBeNull();
+    expect(formatPresenceLabel('offline', Number.NaN)).toBeNull();
     expect(formatPresenceLabel(null, null)).toBeNull();
   });
 

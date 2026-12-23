@@ -60,18 +60,30 @@ function markSkippedGuestModal(): void {
   }
 }
 
-function isUserVerified(user: User | null): boolean {
+async function resolveUserVerified(
+  user: User | null,
+  forceRefresh = false,
+): Promise<boolean> {
   if (!user) return false;
-  if (user.emailVerified) return true;
-  return Boolean(
-    user.phoneNumber &&
-    user.providerData.some(provider => provider.providerId === 'phone'),
-  );
+  try {
+    const tokenResult = await user.getIdTokenResult(forceRefresh);
+    if (tokenResult.claims.email_verified === true) {
+      return true;
+    }
+    return Boolean(
+      tokenResult.signInProvider === 'phone' &&
+      typeof tokenResult.claims.phone_number === 'string' &&
+      tokenResult.claims.phone_number.length > 0,
+    );
+  } catch {
+    return user.emailVerified;
+  }
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [isVerified, setIsVerified] = useState(false);
   const [, setUserVersion] = useState(0);
   const [isAuthLoading, setIsAuthLoading] = useState(true);
   const [authModalOpen, setAuthModalOpen] = useState(false);
@@ -79,17 +91,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [authModalPrompt, setAuthModalPrompt] = useState<string | null>(null);
   const [initialGuestCheckDone, setInitialGuestCheckDone] = useState(false);
   const prevUidRef = useRef<string | null | undefined>(undefined);
+  const authGenRef = useRef(0);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, user => {
+      const generation = ++authGenRef.current;
       const nextUid = user?.uid ?? null;
-      if (prevUidRef.current !== undefined && prevUidRef.current !== nextUid) {
-        queryClient.removeQueries({ type: 'inactive' });
-        void queryClient.resetQueries();
-      }
+      const uidChanged =
+        prevUidRef.current !== undefined && prevUidRef.current !== nextUid;
       prevUidRef.current = nextUid;
-      setFirebaseUser(user);
-      setIsAuthLoading(false);
+
+      if (!user) {
+        setFirebaseUser(null);
+        setIsVerified(false);
+        setIsAuthLoading(false);
+        if (uidChanged) {
+          queryClient.removeQueries({ type: 'inactive' });
+          void queryClient.resetQueries();
+        }
+        return;
+      }
+
+      void resolveUserVerified(user).then(verified => {
+        if (authGenRef.current !== generation) return;
+        setFirebaseUser(user);
+        setIsVerified(verified);
+        setIsAuthLoading(false);
+        if (uidChanged) {
+          queryClient.removeQueries({ type: 'inactive' });
+          void queryClient.resetQueries();
+        }
+      });
     });
     return unsubscribe;
   }, [queryClient]);
@@ -103,14 +135,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setAuthModalStep('sign-up');
       setAuthModalPrompt(null);
       setAuthModalOpen(true);
-    } else if (firebaseUser && !isUserVerified(firebaseUser)) {
+    } else if (firebaseUser && !isVerified) {
       setAuthModalStep('verify-email');
       setAuthModalPrompt(null);
       setAuthModalOpen(true);
     }
-  }, [firebaseUser, isAuthLoading, initialGuestCheckDone]);
-
-  const isVerified = isUserVerified(firebaseUser);
+  }, [firebaseUser, isVerified, isAuthLoading, initialGuestCheckDone]);
 
   usePresenceSync(firebaseUser?.uid ?? null);
 
@@ -148,21 +178,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         openAuthModal('sign-in', prompt);
         return false;
       }
-      if (!isUserVerified(firebaseUser)) {
+      if (!isVerified) {
         openAuthModal('verify-email', 'Please verify your email to continue.');
         return false;
       }
       return true;
     },
-    [firebaseUser, openAuthModal],
+    [firebaseUser, isVerified, openAuthModal],
   );
 
   const refreshAuthUser = useCallback(async (): Promise<User | null> => {
     if (!auth.currentUser) return null;
     await auth.currentUser.reload();
-    await auth.currentUser.getIdToken(true);
+    const verified = await resolveUserVerified(auth.currentUser, true);
     const refreshed = auth.currentUser;
     setFirebaseUser(refreshed);
+    setIsVerified(verified);
     setUserVersion(v => v + 1);
     return refreshed;
   }, []);

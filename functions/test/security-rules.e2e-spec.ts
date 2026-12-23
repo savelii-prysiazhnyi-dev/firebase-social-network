@@ -349,13 +349,20 @@ describe('Firebase Security Rules (e2e)', () => {
       });
     };
 
-    // 1. status/$uid: owner valid write succeeds, invalid state/extra key/cross-user denied, public read succeeds
+    // 1. status/$uid: owner valid write with server timestamp succeeds; spoofed timestamp, invalid state/extra key, and cross-user denied
     const ownStatusOk = await rtdbFetch(`status/${verifiedUid}`, {
       method: 'PUT',
       token: verifiedToken,
-      body: { state: 'online', lastChanged: Date.now() },
+      body: { state: 'online', lastChanged: { '.sv': 'timestamp' } },
     });
     expect(ownStatusOk.status).toBe(200);
+
+    const spoofedTimestampStatus = await rtdbFetch(`status/${verifiedUid}`, {
+      method: 'PUT',
+      token: verifiedToken,
+      body: { state: 'offline', lastChanged: 9e15 },
+    });
+    expect(spoofedTimestampStatus.status).toBe(401);
 
     const publicStatusRead = await rtdbFetch(`status/${verifiedUid}`);
     expect(publicStatusRead.status).toBe(200);
@@ -363,14 +370,18 @@ describe('Firebase Security Rules (e2e)', () => {
     const crossStatusWrite = await rtdbFetch(`status/${unverifiedUid}`, {
       method: 'PUT',
       token: verifiedToken,
-      body: { state: 'online', lastChanged: Date.now() },
+      body: { state: 'online', lastChanged: { '.sv': 'timestamp' } },
     });
     expect(crossStatusWrite.status).toBe(401);
 
     const invalidStatusWrite = await rtdbFetch(`status/${verifiedUid}`, {
       method: 'PUT',
       token: verifiedToken,
-      body: { state: 'away', lastChanged: Date.now(), extra: true },
+      body: {
+        state: 'away',
+        lastChanged: { '.sv': 'timestamp' },
+        extra: true,
+      },
     });
     expect(invalidStatusWrite.status).toBe(401);
 
@@ -403,24 +414,53 @@ describe('Firebase Security Rules (e2e)', () => {
     });
     expect(ownNotifWrite.status).toBe(401);
 
-    // 4. typing/$postId/$uid: verified email & phone owners allowed; unverified, cross-user, oversized denied
+    // 4. typing/$postId/$uid: verified email & phone owners allowed; unverified, spoofed timestamp, short postId, and oversized denied
     const postId = 'post-rtdb-rules-test';
     const verifiedTypingOk = await rtdbFetch(
       `typing/${postId}/${verifiedUid}`,
       {
         method: 'PUT',
         token: verifiedToken,
-        body: { displayName: 'Verified User', updatedAt: Date.now() },
+        body: {
+          displayName: 'Verified User',
+          updatedAt: { '.sv': 'timestamp' },
+        },
       },
     );
     expect(verifiedTypingOk.status).toBe(200);
+
+    const spoofedTypingTimestamp = await rtdbFetch(
+      `typing/${postId}/${verifiedUid}`,
+      {
+        method: 'PUT',
+        token: verifiedToken,
+        body: { displayName: 'Verified User', updatedAt: Date.now() + 60_000 },
+      },
+    );
+    expect(spoofedTypingTimestamp.status).toBe(401);
+
+    const shortPostIdTypingDenied = await rtdbFetch(
+      `typing/bad/${verifiedUid}`,
+      {
+        method: 'PUT',
+        token: verifiedToken,
+        body: {
+          displayName: 'Verified User',
+          updatedAt: { '.sv': 'timestamp' },
+        },
+      },
+    );
+    expect(shortPostIdTypingDenied.status).toBe(401);
 
     const unverifiedTypingDenied = await rtdbFetch(
       `typing/${postId}/${unverifiedUid}`,
       {
         method: 'PUT',
         token: unverifiedToken,
-        body: { displayName: 'Unverified User', updatedAt: Date.now() },
+        body: {
+          displayName: 'Unverified User',
+          updatedAt: { '.sv': 'timestamp' },
+        },
       },
     );
     expect(unverifiedTypingDenied.status).toBe(401);
@@ -430,7 +470,10 @@ describe('Firebase Security Rules (e2e)', () => {
       {
         method: 'PUT',
         token: verifiedToken,
-        body: { displayName: 'x'.repeat(101), updatedAt: Date.now() },
+        body: {
+          displayName: 'x'.repeat(101),
+          updatedAt: { '.sv': 'timestamp' },
+        },
       },
     );
     expect(oversizedTypingDenied.status).toBe(401);
