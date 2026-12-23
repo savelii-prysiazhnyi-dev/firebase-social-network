@@ -1,0 +1,71 @@
+name: Reindex Algolia
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: algolia-reindex-prod
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  reindex:
+    name: Backfill Posts to Algolia
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: github.ref == 'refs/heads/master'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate Algolia and Firebase project configuration
+        id: config
+        env:
+          ALGOLIA_APP_ID: ${{ vars.ALGOLIA_APP_ID }}
+          ALGOLIA_ADMIN_API_KEY: ${{ secrets.ALGOLIA_ADMIN_API_KEY }}
+        run: |
+          if [ -z "$ALGOLIA_APP_ID" ] || [ -z "$ALGOLIA_ADMIN_API_KEY" ]; then
+            echo "Error: ALGOLIA_APP_ID repository variable and ALGOLIA_ADMIN_API_KEY secret must be set." >&2
+            exit 1
+          fi
+
+          FIREBASE_PROJECT_ID="$(jq -r '.projects.prod // ""' .firebaserc)"
+          if [ -z "$FIREBASE_PROJECT_ID" ] || [[ "$FIREBASE_PROJECT_ID" == demo-* ]]; then
+            echo "Error: .firebaserc must define a non-demo projects.prod target." >&2
+            exit 1
+          fi
+          echo "project_id=${FIREBASE_PROJECT_ID}" >> "$GITHUB_OUTPUT"
+
+      - name: Authenticate to Google Cloud (OIDC)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.3.4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: functions/pnpm-lock.yaml
+
+      - name: Install functions dependencies
+        working-directory: functions
+        run: pnpm install --frozen-lockfile
+
+      - name: Configure Algolia index settings and backfill posts
+        working-directory: functions
+        env:
+          FIREBASE_PROJECT_ID: ${{ steps.config.outputs.project_id }}
+          ALGOLIA_APP_ID: ${{ vars.ALGOLIA_APP_ID }}
+          ALGOLIA_ADMIN_API_KEY: ${{ secrets.ALGOLIA_ADMIN_API_KEY }}
+          ALGOLIA_INDEX_NAME: ${{ vars.ALGOLIA_INDEX_NAME }}
+        run: pnpm algolia:reindex

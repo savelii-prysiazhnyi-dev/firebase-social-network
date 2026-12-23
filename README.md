@@ -78,6 +78,7 @@ pnpm --dir client check
   - **Backend (`functions`):** `pnpm check` + Firebase Emulator Suite (`auth,firestore,storage,database`) e2e and security-rules tests.
   - **Frontend (`client`):** `pnpm check` (Prettier, ESLint, strict TypeScript, Vite production build, Vitest).
 - [`.github/workflows/deploy-hosting.yml`](.github/workflows/deploy-hosting.yml) and [`.github/workflows/deploy-functions.yml`](.github/workflows/deploy-functions.yml) trigger after a successful `CI` run on `master` (`workflow_run`), authenticate to GCP via **Workload Identity Federation (OIDC)**, diff against the last successful deploy to skip unchanged services, and deploy only the affected service with `cancel-in-progress: false`.
+- [`.github/workflows/algolia-reindex.yml`](.github/workflows/algolia-reindex.yml) is a manual (`workflow_dispatch`) workflow on `master` that authenticates via GCP OIDC and runs `pnpm --dir functions algolia:reindex` to configure Algolia index settings and backfill production Firestore posts.
 
 ## Deploying to a Live Firebase Project
 
@@ -114,7 +115,7 @@ pnpm --dir client check
    pnpm --dir client build
    npx -y firebase-tools@latest deploy -P prod
    ```
-5. *(Optional — Algolia backfill)* If you enable Algolia on an existing dataset, run once with `ALGOLIA_APP_ID`, `ALGOLIA_ADMIN_API_KEY`, and `FIREBASE_PROJECT_ID` set:
+5. *(Optional — Algolia backfill)* If you enable Algolia on an existing dataset, trigger the manual **Reindex Algolia** workflow (`.github/workflows/algolia-reindex.yml`) from GitHub Actions, or run once locally with `ALGOLIA_APP_ID`, `ALGOLIA_ADMIN_API_KEY`, and `FIREBASE_PROJECT_ID` set:
    ```bash
    pnpm --dir functions algolia:reindex
    ```
