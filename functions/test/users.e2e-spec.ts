@@ -170,15 +170,15 @@ describe('Users endpoints (e2e)', () => {
     expect(synced.displayName).toBe('Bobby Crown');
     expect(synced.email).toContain('@example.com');
 
+    const avatarPath = `avatars/${verifiedUid}/avatar.png`;
     const patchRes = await request(server)
       .patch('/api/users/me')
       .set('Authorization', `Bearer ${verifiedToken}`)
       .send({
         firstName: 'Robert',
         bio: 'Building Chirp on Firebase',
-        photoURL:
-          'http://127.0.0.1:9199/v0/b/demo-twitter-app.appspot.com/o/avatar.png',
-        photoStoragePath: `avatars/${verifiedUid}/avatar.png`,
+        photoURL: `http://127.0.0.1:9199/v0/b/demo-twitter-app.appspot.com/o/${encodeURIComponent(avatarPath)}?alt=media`,
+        photoStoragePath: avatarPath,
       })
       .expect(200);
 
