@@ -1,14 +1,10 @@
-import {
-  BadRequestException,
-  ForbiddenException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import {
   type DocumentData,
   FieldPath,
   Timestamp,
 } from 'firebase-admin/firestore';
+import { RepositoryError } from '../common/errors/repository-error.js';
 import { isValidDocumentId } from '../common/pipes/document-id.pipe.js';
 import { FirebaseAdminService } from '../firebase/firebase-admin.service.js';
 import type { PostAuthorSummary } from '../posts/dto/post.schemas.js';
@@ -78,7 +74,7 @@ export class CommentsRepository {
     return db.runTransaction(async tx => {
       const postSnap = await tx.get(postRef);
       if (!postSnap.exists) {
-        throw new NotFoundException('Post not found');
+        throw new RepositoryError('post_missing');
       }
 
       let parentRepliesCount = 0;
@@ -86,16 +82,14 @@ export class CommentsRepository {
       if (parentRef) {
         const parentSnap = await tx.get(parentRef);
         if (!parentSnap.exists) {
-          throw new NotFoundException('Parent comment not found');
+          throw new RepositoryError('parent_comment_missing');
         }
         const parentData = parentSnap.data() ?? {};
         if (parentData.parentCommentId !== null) {
-          throw new BadRequestException(
-            'Cannot reply to a nested reply; only one level of replies is supported',
-          );
+          throw new RepositoryError('reply_too_deep');
         }
         if (parentData.isDeleted === true) {
-          throw new BadRequestException('Cannot reply to a deleted comment');
+          throw new RepositoryError('reply_to_deleted_comment');
         }
         parentRepliesCount = this.toCount(parentData.repliesCount);
         parentCommentAuthorId =
@@ -237,15 +231,15 @@ export class CommentsRepository {
 
     const snap = await commentRef.get();
     if (!snap.exists) {
-      throw new NotFoundException('Comment not found');
+      throw new RepositoryError('comment_missing');
     }
 
     const existing = this.toCommentRecord(snap.id, postId, snap.data() ?? {});
     if (existing.authorId !== authorId) {
-      throw new ForbiddenException('You can only edit your own comments');
+      throw new RepositoryError('comment_edit_denied');
     }
     if (existing.isDeleted) {
-      throw new BadRequestException('Cannot edit a deleted comment');
+      throw new RepositoryError('edit_deleted_comment');
     }
 
     const now = Timestamp.now();
@@ -281,16 +275,16 @@ export class CommentsRepository {
       ]);
 
       if (!postSnap.exists) {
-        throw new NotFoundException('Post not found');
+        throw new RepositoryError('post_missing');
       }
       if (!commentSnap.exists) {
-        throw new NotFoundException('Comment not found');
+        throw new RepositoryError('comment_missing');
       }
 
       const commentData = commentSnap.data() ?? {};
       const record = this.toCommentRecord(commentSnap.id, postId, commentData);
       if (record.authorId !== authorId) {
-        throw new ForbiddenException('You can only delete your own comments');
+        throw new RepositoryError('comment_delete_denied');
       }
       if (record.isDeleted) {
         return;

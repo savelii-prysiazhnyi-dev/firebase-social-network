@@ -45,6 +45,38 @@ function expectResponse(
 describe('AllExceptionsFilter', () => {
   it.each<[RepositoryFailure, number, string, string]>([
     ['post_missing', 404, 'Not Found', 'Post not found'],
+    ['parent_comment_missing', 404, 'Not Found', 'Parent comment not found'],
+    ['comment_missing', 404, 'Not Found', 'Comment not found'],
+    [
+      'reply_too_deep',
+      400,
+      'Bad Request',
+      'Cannot reply to a nested reply; only one level of replies is supported',
+    ],
+    [
+      'reply_to_deleted_comment',
+      400,
+      'Bad Request',
+      'Cannot reply to a deleted comment',
+    ],
+    [
+      'comment_edit_denied',
+      403,
+      'Forbidden',
+      'You can only edit your own comments',
+    ],
+    [
+      'edit_deleted_comment',
+      400,
+      'Bad Request',
+      'Cannot edit a deleted comment',
+    ],
+    [
+      'comment_delete_denied',
+      403,
+      'Forbidden',
+      'You can only delete your own comments',
+    ],
   ])(
     'maps %s to the existing HTTP response',
     (reason, status, error, message) => {
