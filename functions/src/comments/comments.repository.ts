@@ -223,38 +223,41 @@ export class CommentsRepository {
     text: string;
   }): Promise<CommentRecord> {
     const { postId, commentId, authorId, text } = params;
-    const commentRef = this.firebase.firestore
+    const db = this.firebase.firestore;
+    const commentRef = db
       .collection(POSTS_COLLECTION)
       .doc(postId)
       .collection(COMMENTS_SUBCOLLECTION)
       .doc(commentId);
 
-    const snap = await commentRef.get();
-    if (!snap.exists) {
-      throw new RepositoryError('comment_missing');
-    }
+    return db.runTransaction(async tx => {
+      const snap = await tx.get(commentRef);
+      if (!snap.exists) {
+        throw new RepositoryError('comment_missing');
+      }
 
-    const existing = this.toCommentRecord(snap.id, postId, snap.data() ?? {});
-    if (existing.authorId !== authorId) {
-      throw new RepositoryError('comment_edit_denied');
-    }
-    if (existing.isDeleted) {
-      throw new RepositoryError('edit_deleted_comment');
-    }
+      const existing = this.toCommentRecord(snap.id, postId, snap.data() ?? {});
+      if (existing.authorId !== authorId) {
+        throw new RepositoryError('comment_edit_denied');
+      }
+      if (existing.isDeleted) {
+        throw new RepositoryError('edit_deleted_comment');
+      }
 
-    const now = Timestamp.now();
-    await commentRef.update({
-      text,
-      isEdited: true,
-      updatedAt: now,
+      const now = Timestamp.now();
+      tx.update(commentRef, {
+        text,
+        isEdited: true,
+        updatedAt: now,
+      });
+
+      return {
+        ...existing,
+        text,
+        isEdited: true,
+        updatedAt: now.toDate().toISOString(),
+      };
     });
-
-    return {
-      ...existing,
-      text,
-      isEdited: true,
-      updatedAt: now.toDate().toISOString(),
-    };
   }
 
   async deleteOwnedTransactional(params: {
