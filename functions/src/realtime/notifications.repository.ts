@@ -1,10 +1,11 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import {
   type DocumentData,
   type DocumentSnapshot,
   FieldPath,
   Timestamp,
 } from 'firebase-admin/firestore';
+import { RepositoryError } from '../common/errors/repository-error.js';
 import { isValidDocumentId } from '../common/pipes/document-id.pipe.js';
 import { FirebaseAdminService } from '../firebase/firebase-admin.service.js';
 import type {
@@ -262,9 +263,9 @@ export class NotificationsRepository {
         return { createdAtMs: parsed.createdAtMs, id: parsed.id };
       }
     } catch {
-      // Fall through to BadRequestException
+      // Reject invalid cursor payloads below.
     }
-    throw new BadRequestException('Invalid pagination cursor');
+    throw new RepositoryError('invalid_cursor');
   }
 
   private toMillis(value: unknown): number {

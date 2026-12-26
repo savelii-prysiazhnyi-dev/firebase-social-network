@@ -77,6 +77,7 @@ describe('AllExceptionsFilter', () => {
       'Forbidden',
       'You can only delete your own comments',
     ],
+    ['invalid_cursor', 400, 'Bad Request', 'Invalid pagination cursor'],
   ])(
     'maps %s to the existing HTTP response',
     (reason, status, error, message) => {

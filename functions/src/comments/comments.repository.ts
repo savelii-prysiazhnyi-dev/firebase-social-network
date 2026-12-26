@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import {
   type DocumentData,
   FieldPath,
@@ -392,9 +392,9 @@ export class CommentsRepository {
         return { createdAtMs: parsed.createdAtMs, id: parsed.id };
       }
     } catch {
-      // Fall through to BadRequestException
+      // Reject invalid cursor payloads below.
     }
-    throw new BadRequestException('Invalid pagination cursor');
+    throw new RepositoryError('invalid_cursor');
   }
 
   private toCommentRecord(

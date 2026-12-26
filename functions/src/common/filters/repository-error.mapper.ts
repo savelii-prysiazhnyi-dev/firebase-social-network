@@ -26,6 +26,7 @@ const toHttpException = {
     new BadRequestException('Cannot edit a deleted comment'),
   comment_delete_denied: () =>
     new ForbiddenException('You can only delete your own comments'),
+  invalid_cursor: () => new BadRequestException('Invalid pagination cursor'),
 } satisfies Record<RepositoryFailure, () => HttpException>;
 
 export function mapRepositoryError(error: RepositoryError): HttpException {

@@ -6,7 +6,8 @@ export type RepositoryFailure =
   | 'reply_to_deleted_comment'
   | 'comment_edit_denied'
   | 'edit_deleted_comment'
-  | 'comment_delete_denied';
+  | 'comment_delete_denied'
+  | 'invalid_cursor';
 
 export class RepositoryError extends Error {
   constructor(readonly reason: RepositoryFailure) {
