@@ -1,5 +1,5 @@
-import { NotFoundException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { RepositoryError } from '../common/errors/repository-error.js';
 import type { AuthenticatedUser } from '../common/types/authenticated-user.type.js';
 import type { NotificationsService } from '../realtime/notifications.service.js';
 import type { AlgoliaService } from '../search/algolia.service.js';
@@ -118,17 +118,27 @@ describe('ReactionsService', () => {
     expect(notifications.notify).not.toHaveBeenCalled();
   });
 
-  it('delegates removeReaction and propagates NotFoundException', async () => {
-    repo.removeReactionTransactional.mockRejectedValueOnce(
-      new NotFoundException('Post not found'),
-    );
+  it('delegates removeReaction and propagates the repository error', async () => {
+    const error = new RepositoryError('post_missing');
+    repo.removeReactionTransactional.mockRejectedValueOnce(error);
 
     await expect(
       service.removeReaction(makeUser(), 'missing-post'),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    ).rejects.toBe(error);
     expect(repo.removeReactionTransactional).toHaveBeenCalledWith(
       'missing-post',
       'uid-alice',
     );
+  });
+
+  it('propagates a failed reaction without sending notifications or updating search', async () => {
+    const error = new RepositoryError('post_missing');
+    repo.setReactionTransactional.mockRejectedValueOnce(error);
+
+    await expect(
+      service.setReaction(makeUser(), 'missing-post', { type: 'like' }),
+    ).rejects.toBe(error);
+    expect(notifications.notify).not.toHaveBeenCalled();
+    expect(algolia.partialUpdateHotScore).not.toHaveBeenCalled();
   });
 });

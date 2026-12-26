@@ -1,5 +1,6 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { type DocumentData, Timestamp } from 'firebase-admin/firestore';
+import { RepositoryError } from '../common/errors/repository-error.js';
 import { FirebaseAdminService } from '../firebase/firebase-admin.service.js';
 import type { PostReactionType } from '../posts/dto/post.schemas.js';
 import { computeHotScore } from '../posts/utils/hot-score.util.js';
@@ -35,7 +36,7 @@ export class ReactionsRepository {
       ]);
 
       if (!postSnap.exists) {
-        throw new NotFoundException('Post not found');
+        throw new RepositoryError('post_missing');
       }
 
       const postData = postSnap.data() ?? {};
@@ -148,7 +149,7 @@ export class ReactionsRepository {
       ]);
 
       if (!postSnap.exists) {
-        throw new NotFoundException('Post not found');
+        throw new RepositoryError('post_missing');
       }
 
       if (!reactionSnap.exists) {

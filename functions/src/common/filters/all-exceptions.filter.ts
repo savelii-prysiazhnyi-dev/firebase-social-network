@@ -7,14 +7,16 @@ import {
   Logger,
 } from '@nestjs/common';
 import type { Response } from 'express';
+import { RepositoryError } from '../errors/repository-error.js';
 import type { RequestWithId } from '../middleware/request-id.middleware.js';
 import { mapFirebaseError } from './firestore-exception.filter.js';
+import { mapRepositoryError } from './repository-error.mapper.js';
 
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new Logger(AllExceptionsFilter.name);
 
-  catch(exception: unknown, host: ArgumentsHost): void {
+  catch(caught: unknown, host: ArgumentsHost): void {
     const ctx = host.switchToHttp();
     const request = ctx.getRequest<RequestWithId>();
     const response = ctx.getResponse<Response>();
@@ -29,6 +31,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
     let statusCode: number = HttpStatus.INTERNAL_SERVER_ERROR;
     let error = 'Internal Server Error';
     let message: string | string[] = 'Internal server error';
+
+    const exception =
+      caught instanceof RepositoryError ? mapRepositoryError(caught) : caught;
 
     if (exception instanceof HttpException) {
       statusCode = exception.getStatus();
