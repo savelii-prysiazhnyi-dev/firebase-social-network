@@ -5,6 +5,7 @@ import type {
   PaginatedCommentsResponse,
 } from '../src/comments/dto/comment.schemas.js';
 import type { PostResponse } from '../src/posts/dto/post.schemas.js';
+import { expectApiError } from './helpers/expect-api-error.js';
 import { createTestApp, type TestAppContext } from './helpers/test-app.js';
 
 async function signInWithEmulator(
@@ -113,13 +114,15 @@ describe('Comments & Replies endpoints (e2e)', () => {
       .send({ text: 'Anon' })
       .expect(401);
 
-    await request(server).get('/api/posts/missing/comments').expect(404);
+    await request(server)
+      .get('/api/posts/missing/comments')
+      .expect(expectApiError(404, 'Not Found', 'Post not found'));
 
     await request(server)
       .post('/api/posts/missing/comments')
       .set('Authorization', `Bearer ${aliceToken}`)
       .send({ text: 'No post' })
-      .expect(404);
+      .expect(expectApiError(404, 'Not Found', 'Post not found'));
   });
 
   it('supports create, reply, edit, soft-delete parent with replies, and hard-delete cleanup', async () => {
@@ -133,6 +136,27 @@ describe('Comments & Replies endpoints (e2e)', () => {
         .expect(201)
     ).body as PostResponse;
     createdPostIds.push(post.id);
+
+    await request(server)
+      .get(`/api/posts/${post.id}/comments?cursor=e30`)
+      .expect(expectApiError(400, 'Bad Request', 'Invalid pagination cursor'));
+
+    await request(server)
+      .post(`/api/posts/${post.id}/comments`)
+      .set('Authorization', `Bearer ${aliceToken}`)
+      .send({ text: 'Missing parent', parentCommentId: 'missing-parent' })
+      .expect(expectApiError(404, 'Not Found', 'Parent comment not found'));
+
+    await request(server)
+      .patch(`/api/posts/${post.id}/comments/missing-comment`)
+      .set('Authorization', `Bearer ${aliceToken}`)
+      .send({ text: 'Missing target' })
+      .expect(expectApiError(404, 'Not Found', 'Comment not found'));
+
+    await request(server)
+      .delete(`/api/posts/${post.id}/comments/missing-comment`)
+      .set('Authorization', `Bearer ${aliceToken}`)
+      .expect(expectApiError(404, 'Not Found', 'Comment not found'));
 
     // 1. Alice creates top-level comment
     const topComment = (
@@ -162,7 +186,13 @@ describe('Comments & Replies endpoints (e2e)', () => {
       .post(`/api/posts/${post.id}/comments`)
       .set('Authorization', `Bearer ${aliceToken}`)
       .send({ text: 'Too deep', parentCommentId: reply.id })
-      .expect(400);
+      .expect(
+        expectApiError(
+          400,
+          'Bad Request',
+          'Cannot reply to a nested reply; only one level of replies is supported',
+        ),
+      );
 
     // Verify post.commentsCount == 2 and hotScore increased
     const postAfterTwo = (
@@ -171,12 +201,34 @@ describe('Comments & Replies endpoints (e2e)', () => {
     expect(postAfterTwo.commentsCount).toBe(2);
     expect(postAfterTwo.hotScore).toBeGreaterThan(post.hotScore);
 
+    const storedComments = await ctx.firebase.firestore
+      .collection('posts')
+      .doc(post.id)
+      .collection('comments')
+      .get();
+    expect(storedComments.docs.map(doc => doc.id).sort()).toEqual(
+      [topComment.id, reply.id].sort(),
+    );
+
+    await request(server)
+      .delete(`/api/posts/${post.id}/comments/${topComment.id}`)
+      .set('Authorization', `Bearer ${bobToken}`)
+      .expect(
+        expectApiError(
+          403,
+          'Forbidden',
+          'You can only delete your own comments',
+        ),
+      );
+
     // 4. Bob cannot edit Alice's comment (403); Alice can edit hers
     await request(server)
       .patch(`/api/posts/${post.id}/comments/${topComment.id}`)
       .set('Authorization', `Bearer ${bobToken}`)
       .send({ text: 'Hijack' })
-      .expect(403);
+      .expect(
+        expectApiError(403, 'Forbidden', 'You can only edit your own comments'),
+      );
 
     const edited = (
       await request(server)
@@ -208,13 +260,17 @@ describe('Comments & Replies endpoints (e2e)', () => {
       .patch(`/api/posts/${post.id}/comments/${topComment.id}`)
       .set('Authorization', `Bearer ${aliceToken}`)
       .send({ text: 'After delete' })
-      .expect(400);
+      .expect(
+        expectApiError(400, 'Bad Request', 'Cannot edit a deleted comment'),
+      );
 
     await request(server)
       .post(`/api/posts/${post.id}/comments`)
       .set('Authorization', `Bearer ${bobToken}`)
       .send({ text: 'Reply to deleted', parentCommentId: topComment.id })
-      .expect(400);
+      .expect(
+        expectApiError(400, 'Bad Request', 'Cannot reply to a deleted comment'),
+      );
 
     // Replies list still returns Bob's reply
     const repliesList = (
@@ -281,5 +337,21 @@ describe('Comments & Replies endpoints (e2e)', () => {
       await request(server).get(`/api/posts/${post.id}`).expect(200)
     ).body as PostResponse;
     expect(updatedPost.commentsCount).toBe(4);
+
+    const firstPage = (
+      await request(server)
+        .get(`/api/posts/${post.id}/comments?limit=1`)
+        .expect(200)
+    ).body as PaginatedCommentsResponse;
+    expect(firstPage.items).toHaveLength(1);
+    expect(firstPage.nextCursor).toBeTruthy();
+    const secondPage = (
+      await request(server)
+        .get(`/api/posts/${post.id}/comments`)
+        .query({ limit: 1, cursor: firstPage.nextCursor })
+        .expect(200)
+    ).body as PaginatedCommentsResponse;
+    expect(secondPage.items).toHaveLength(1);
+    expect(secondPage.items[0].id).not.toBe(firstPage.items[0].id);
   });
 });

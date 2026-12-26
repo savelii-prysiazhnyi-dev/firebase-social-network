@@ -1,5 +1,6 @@
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { expectApiError } from './helpers/expect-api-error.js';
 import { createTestApp, type TestAppContext } from './helpers/test-app.js';
 
 async function signInWithEmulator(
@@ -195,6 +196,32 @@ describe('Realtime Database Integration (e2e)', () => {
     expect(listBody.items[0].read).toBe(false);
     expect(listBody.items[1].type).toBe('like');
     expect(listBody.items[1].read).toBe(false);
+
+    await request(ctx.app.getHttpServer())
+      .get('/api/notifications?cursor=e30')
+      .set('Authorization', `Bearer ${aliceToken}`)
+      .expect(expectApiError(400, 'Bad Request', 'Invalid pagination cursor'));
+
+    const firstPage = (
+      await request(ctx.app.getHttpServer())
+        .get('/api/notifications?limit=1')
+        .set('Authorization', `Bearer ${aliceToken}`)
+        .expect(200)
+    ).body as typeof listBody;
+    expect(firstPage.nextCursor).toBeTruthy();
+    const secondPage = (
+      await request(ctx.app.getHttpServer())
+        .get('/api/notifications')
+        .query({ limit: 1, cursor: firstPage.nextCursor })
+        .set('Authorization', `Bearer ${aliceToken}`)
+        .expect(200)
+    ).body as typeof listBody;
+    expect(firstPage.items.map(item => item.id)).toEqual([
+      listBody.items[0].id,
+    ]);
+    expect(secondPage.items.map(item => item.id)).toEqual([
+      listBody.items[1].id,
+    ]);
 
     // 4c. Alice marks a single notification read → unreadCount = 1
     await request(ctx.app.getHttpServer())

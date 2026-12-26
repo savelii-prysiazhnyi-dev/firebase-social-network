@@ -5,6 +5,7 @@ import type {
   PostResponse,
 } from '../src/posts/dto/post.schemas.js';
 import type { ReactionMutationResponse } from '../src/reactions/dto/reaction.schemas.js';
+import { expectApiError } from './helpers/expect-api-error.js';
 import { createTestApp, type TestAppContext } from './helpers/test-app.js';
 
 async function signInWithEmulator(
@@ -123,12 +124,12 @@ describe('Reactions & Ranked Feed endpoints (e2e)', () => {
       .put('/api/posts/non-existent/reaction')
       .set('Authorization', `Bearer ${userTokens[0]}`)
       .send({ type: 'like' })
-      .expect(404);
+      .expect(expectApiError(404, 'Not Found', 'Post not found'));
 
     await request(server)
       .delete('/api/posts/non-existent/reaction')
       .set('Authorization', `Bearer ${userTokens[0]}`)
-      .expect(404);
+      .expect(expectApiError(404, 'Not Found', 'Post not found'));
   });
 
   it('enforces mutual exclusivity, updates hotScore, and hydrates myReaction', async () => {
@@ -144,6 +145,11 @@ describe('Reactions & Ranked Feed endpoints (e2e)', () => {
       .expect(201);
     const post = createRes.body as PostResponse;
     createdPostIds.push(post.id);
+
+    await request(server)
+      .delete(`/api/posts/${post.id}/reaction`)
+      .set('Authorization', `Bearer ${userTokens[0]}`)
+      .expect(204);
 
     // 1. Like
     const likeRes = await request(server)

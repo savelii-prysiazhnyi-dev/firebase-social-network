@@ -4,6 +4,7 @@ import type {
   PaginatedPostsResponse,
   PostResponse,
 } from '../src/posts/dto/post.schemas.js';
+import { expectApiError } from './helpers/expect-api-error.js';
 import { createTestApp, type TestAppContext } from './helpers/test-app.js';
 
 async function signInWithEmulator(
@@ -187,6 +188,33 @@ describe('Posts endpoints (e2e)', () => {
     const page2 = page2Res.body as PaginatedPostsResponse;
     expect(page2.items).toHaveLength(1);
     expect(page2.items[0].id).not.toBe(page1.items[0].id);
+
+    for (const path of [
+      '/api/posts?cursor=e30',
+      `/api/users/${aliceUid}/posts?cursor=e30`,
+      `/api/posts?sort=hot&cursor=${encodeURIComponent(page1.nextCursor ?? '')}`,
+    ]) {
+      await request(server)
+        .get(path)
+        .expect(
+          expectApiError(400, 'Bad Request', 'Invalid pagination cursor'),
+        );
+    }
+
+    const authorPage1 = (
+      await request(server)
+        .get(`/api/users/${aliceUid}/posts?limit=1`)
+        .expect(200)
+    ).body as PaginatedPostsResponse;
+    expect(authorPage1.nextCursor).toBeTruthy();
+    const authorPage2 = (
+      await request(server)
+        .get(`/api/users/${aliceUid}/posts`)
+        .query({ limit: 1, cursor: authorPage1.nextCursor })
+        .expect(200)
+    ).body as PaginatedPostsResponse;
+    expect(authorPage2.items).toHaveLength(1);
+    expect(authorPage2.items[0].id).not.toBe(authorPage1.items[0].id);
 
     // GET /api/posts/me (static route before :id)
     const myPostsRes = await request(server)
