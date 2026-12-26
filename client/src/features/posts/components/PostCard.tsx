@@ -114,7 +114,7 @@ export function PostCard({
             alt={post.title}
             loading="lazy"
             referrerPolicy="no-referrer"
-            className="max-h-[420px] w-full object-cover"
+            className="aspect-video max-h-[420px] w-full object-cover"
           />
         </div>
       )}

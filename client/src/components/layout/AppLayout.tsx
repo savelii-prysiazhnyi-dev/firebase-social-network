@@ -199,6 +199,7 @@ export function AppLayout({ children }: AppLayoutProps) {
               />
               <input
                 type="search"
+                name="q"
                 aria-label="Search posts"
                 placeholder="Search posts..."
                 maxLength={100}

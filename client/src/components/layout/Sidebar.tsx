@@ -95,6 +95,7 @@ export function Sidebar({ onNewPostClick, unreadCount }: SidebarProps) {
         />
         <input
           type="search"
+          name="q"
           aria-label="Search posts"
           placeholder="Search posts"
           maxLength={100}
