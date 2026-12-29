@@ -11,6 +11,15 @@ import { AppModule } from './app.module.js';
 import { configureApp } from './app.setup.js';
 import { isProductionRuntime } from './config/env.validation.js';
 
+import { onTaskDispatched } from 'firebase-functions/v2/tasks';
+import { onSchedule } from 'firebase-functions/v2/scheduler';
+import { z } from 'zod';
+import { AccountDeletionWorker } from './account-deletion/account-deletion.worker.js';
+import {
+  AccountDeletionQueue,
+  region,
+} from './account-deletion/account-deletion.queue.js';
+
 const expressApp: Express = express();
 let initPromise: Promise<void> | undefined;
 
@@ -51,5 +60,54 @@ export const api = onRequest(
   async (req, res) => {
     await ensureInitialized();
     expressApp(req, res);
+  },
+);
+
+let background:
+  ReturnType<typeof NestFactory.createApplicationContext> | undefined;
+function backgroundContext() {
+  return (background ??= NestFactory.createApplicationContext(AppModule, {
+    logger: new ConsoleLogger({ json: true }),
+    abortOnError: false,
+  }).catch((error: unknown) => {
+    background = undefined;
+    throw error;
+  }));
+}
+
+export const processAccountDeletion = onTaskDispatched(
+  {
+    region,
+    timeoutSeconds: 300,
+    memory: '256MiB',
+    maxInstances: 2,
+    retryConfig: {
+      maxAttempts: 10,
+      minBackoffSeconds: 30,
+      maxBackoffSeconds: 600,
+      maxDoublings: 4,
+    },
+    rateLimits: { maxConcurrentDispatches: 2, maxDispatchesPerSecond: 2 },
+  },
+  async request => {
+    const { uid } = z
+      .object({
+        uid: z
+          .string()
+          .min(1)
+          .max(128)
+          .regex(/^[^/]+$/),
+      })
+      .parse(request.data);
+    const app = await backgroundContext();
+    await app.get(AccountDeletionWorker).process(uid);
+  },
+);
+
+export const recoverAccountDeletions = onSchedule(
+  { region, schedule: 'every 5 minutes', maxInstances: 1 },
+  async () => {
+    const app = await backgroundContext();
+    await app.get(AccountDeletionQueue).recover();
   },
 );

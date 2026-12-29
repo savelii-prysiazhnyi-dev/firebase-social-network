@@ -21,6 +21,7 @@ export type Stage = (typeof stages)[number];
 
 interface Job {
   stage: Stage;
+  cursor?: string | null;
   status: 'pending' | 'processing' | 'failed' | 'completed';
   owner: string | null;
   attempts: number;
@@ -30,6 +31,7 @@ export interface Claim {
   uid: string;
   owner: string;
   stage: Stage;
+  cursor?: string | null;
 }
 
 const leaseMs = 360_000;
@@ -94,7 +96,7 @@ export class AccountDeletionRepository {
         updatedAt: now,
         recoverAt: Timestamp.fromMillis(now.toMillis() + leaseMs),
       });
-      return { uid, owner, stage: job.stage };
+      return { uid, owner, stage: job.stage, cursor: job.cursor };
     });
     if (result === 'failed') {
       this.logger.error({ message: 'Account deletion exhausted retries', uid });
@@ -125,6 +127,7 @@ export class AccountDeletionRepository {
           : 0;
       tx.update(ref, {
         stage,
+        cursor: outcome === 'advance' ? null : (claim.cursor ?? null),
         owner: null,
         status: completed ? 'completed' : 'pending',
         attempts: outcome === 'retry' ? job.attempts : 0,

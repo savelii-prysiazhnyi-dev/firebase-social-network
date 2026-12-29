@@ -89,19 +89,16 @@ export class AlgoliaService {
 
   async deletePostsByAuthor(authorId: string): Promise<void> {
     if (!this.client || !authorId) return;
-    try {
-      const escapedAuthorId = authorId
-        .replace(/\\/g, '\\\\')
-        .replace(/"/g, '\\"');
-      await this.client.deleteBy({
-        indexName: this.indexName,
-        deleteByParams: {
-          filters: `authorId:"${escapedAuthorId}"`,
-        },
-      });
-    } catch (err) {
-      this.logFailure('deletePostsByAuthor', err);
-    }
+    const escapedAuthorId = authorId
+      .replace(/\\/g, '\\\\')
+      .replace(/"/g, '\\"');
+    const { taskID } = await this.client.deleteBy({
+      indexName: this.indexName,
+      deleteByParams: {
+        filters: `authorId:"${escapedAuthorId}"`,
+      },
+    });
+    await this.client.waitForTask({ indexName: this.indexName, taskID });
   }
 
   async searchPosts(params: {

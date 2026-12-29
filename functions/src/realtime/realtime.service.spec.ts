@@ -103,7 +103,7 @@ describe('RealtimeService', () => {
     ).resolves.toBeUndefined();
   });
 
-  it('swallows RTDB errors without throwing to callers', async () => {
+  it('propagates deletion errors and tolerates signal failures', async () => {
     setMock.mockRejectedValueOnce(new Error('RTDB unavailable'));
     updateMock.mockRejectedValueOnce(new Error('RTDB unavailable'));
     removeMock.mockRejectedValueOnce(new Error('RTDB unavailable'));
@@ -114,8 +114,8 @@ describe('RealtimeService', () => {
     await expect(
       service.incrementUnreadNotifications('uid-bob'),
     ).resolves.toBeUndefined();
-    await expect(
-      service.cleanupUserRealtimeData('uid-bob'),
-    ).resolves.toBeUndefined();
+    await expect(service.cleanupUserRealtimeData('uid-bob')).rejects.toThrow(
+      'RTDB unavailable',
+    );
   });
 });

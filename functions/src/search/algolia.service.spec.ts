@@ -11,6 +11,7 @@ vi.mock('algoliasearch', () => ({
     saveObject: saveObjectMock,
     deleteObject: deleteObjectMock,
     deleteBy: deleteByMock,
+    waitForTask: vi.fn(),
     searchSingleIndex: searchSingleIndexMock,
   })),
 }));
@@ -84,6 +85,7 @@ describe('AlgoliaService', () => {
       objectID: 'post-1',
     });
 
+    deleteByMock.mockResolvedValueOnce({ taskID: 1 });
     await service.deletePostsByAuthor('uid-alice');
     expect(deleteByMock).toHaveBeenCalledWith({
       indexName: 'chirp_posts',

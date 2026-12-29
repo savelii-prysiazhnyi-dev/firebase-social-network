@@ -96,16 +96,31 @@ export class RealtimeService {
       return;
     }
 
-    const results = await Promise.allSettled([
+    await Promise.all([
       db.ref(`status/${uid}`).remove(),
       db.ref(`notifications/${uid}`).remove(),
     ]);
+  }
 
-    for (const result of results) {
-      if (result.status === 'rejected') {
-        this.logFailure('cleanupUserRealtimeData', result.reason);
-      }
-    }
+  async removeTypingPage(
+    uid: string,
+    cursor?: string | null,
+  ): Promise<string | null> {
+    const db = this.firebase.database;
+    if (!db) return null;
+    const typing = db.ref('typing');
+    const query = typing.orderByKey();
+    const page = await (cursor ? query.startAfter(cursor) : query)
+      .limitToFirst(50)
+      .get();
+    const changes: Record<string, null> = {};
+    let last: string | null = null;
+    page.forEach(post => {
+      last = post.key;
+      if (post.hasChild(uid)) changes[`${post.key}/${uid}`] = null;
+    });
+    if (Object.keys(changes).length) await typing.update(changes);
+    return page.numChildren() === 50 ? last : null;
   }
 
   private logFailure(operation: string, err: unknown): void {
