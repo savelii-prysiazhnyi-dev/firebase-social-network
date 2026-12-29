@@ -1,5 +1,6 @@
+import { UsersRepository } from '../src/users/users.repository.js';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type {
   PublicUserProfileResponse,
   UserProfileResponse,
@@ -205,6 +206,30 @@ describe('Users endpoints (e2e)', () => {
     expect(pub.uid).toBe(verifiedUid);
     expect(pub.displayName).toBe('Robert Crown');
     expect(pub.email).toBeUndefined();
+  });
+
+  it('resumes interrupted cleanup without decrementing another user’s counters twice', async () => {
+    const { auth, firestore } = ctx.firebase;
+    const { uid } = await auth.createUser({});
+    const post = firestore.collection('posts').doc();
+    await post.set({ authorId: 'other', likesCount: 2 });
+    await post
+      .collection('reactions')
+      .doc(uid)
+      .set({ userId: uid, type: 'like' });
+    const repo = ctx.app.get(UsersRepository);
+    const failure = vi
+      .spyOn(auth, 'deleteUser')
+      .mockRejectedValueOnce(new Error('interrupted'));
+    try {
+      await expect(repo.deleteUserCascade(uid)).rejects.toThrow('interrupted');
+      expect((await auth.getUser(uid)).disabled).toBe(true);
+      await repo.deleteUserCascade(uid);
+      expect((await post.get()).get('likesCount')).toBe(1);
+    } finally {
+      failure.mockRestore();
+      await firestore.recursiveDelete(post);
+    }
   });
 
   it('allows DELETE /api/users/me and cascades Firestore and Auth deletion', async () => {
