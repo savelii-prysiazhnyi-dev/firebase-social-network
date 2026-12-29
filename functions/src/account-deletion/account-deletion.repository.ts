@@ -39,6 +39,33 @@ export interface Claim {
   cursor?: string | null;
 }
 
+// Persist only known error codes. Provider messages can contain credentials or user data.
+const safeCodes = new Set([
+  'auth/insufficient-permission',
+  'auth/internal-error',
+  'auth/network-request-failed',
+  'permission_denied',
+  'PERMISSION_DENIED',
+  'UNAVAILABLE',
+  'ETIMEDOUT',
+  'ECONNRESET',
+  'ENOTFOUND',
+]);
+function failureCode(error: unknown): string {
+  if (error && typeof error === 'object' && 'code' in error) {
+    const code = error.code;
+    if (typeof code === 'string' && safeCodes.has(code)) return code;
+    if (
+      typeof code === 'number' &&
+      Number.isInteger(code) &&
+      code >= 0 &&
+      code < 600
+    )
+      return String(code);
+  }
+  return 'unknown';
+}
+
 const leaseMs = 360_000;
 const maxAttempts = 10;
 export const deletionCollection = 'accountDeletionJobs';
@@ -87,6 +114,13 @@ export class AccountDeletionRepository {
         return null;
       if (job.attempts >= maxAttempts) {
         tx.update(ref, {
+          ...(job.owner
+            ? {
+                lastFailedAt: now,
+                lastFailedStage: job.stage,
+                lastErrorCode: 'lease_expired',
+              }
+            : {}),
           status: 'failed',
           owner: null,
           recoverAt: null,
@@ -114,6 +148,7 @@ export class AccountDeletionRepository {
   async release(
     claim: Claim,
     outcome: 'retry' | 'more' | 'advance',
+    error?: unknown,
   ): Promise<Stage | null> {
     const ref = this.jobs.doc(claim.uid);
     return this.firebase.firestore.runTransaction(async tx => {
@@ -135,6 +170,13 @@ export class AccountDeletionRepository {
         cursor: outcome === 'advance' ? null : (claim.cursor ?? null),
         owner: null,
         status: completed ? 'completed' : 'pending',
+        ...(outcome === 'retry'
+          ? {
+              lastFailedAt: now,
+              lastFailedStage: job.stage,
+              lastErrorCode: failureCode(error),
+            }
+          : {}),
         attempts: outcome === 'retry' ? job.attempts : 0,
         updatedAt: now,
         recoverAt: completed

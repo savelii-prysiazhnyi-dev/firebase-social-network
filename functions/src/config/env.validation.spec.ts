@@ -149,6 +149,9 @@ describe('validateEnv', () => {
 
     resetValidatedEnvCache();
     const emuEnv = validateEnv({
+      FIREBASE_CONFIG: JSON.stringify({
+        databaseURL: 'https://demo-twitter-app.firebaseio.com',
+      }),
       FIREBASE_DATABASE_EMULATOR_HOST: '127.0.0.1:9000',
     });
     expect(emuEnv.FIREBASE_DATABASE_URL).toBe(

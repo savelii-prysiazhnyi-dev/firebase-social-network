@@ -25,7 +25,19 @@ it('deduplicates requests and fences stale workers after lease recovery', async 
     const next = await jobs.claim(uid);
     if (!next) throw new Error('Missing recovered claim');
     expect(await jobs.release(first, 'advance')).toBeNull();
-    expect(await jobs.release(next, 'retry')).toBe('disable_auth');
+    expect(
+      await jobs.release(next, 'retry', {
+        code: 'auth/network-request-failed',
+        message: 'private details',
+      }),
+    ).toBe('disable_auth');
+    const failed = (await ref.get()).data();
+    expect(failed).toMatchObject({
+      lastFailedStage: 'disable_auth',
+      lastErrorCode: 'auth/network-request-failed',
+    });
+    expect(failed?.lastFailedAt).toBeInstanceOf(Timestamp);
+    expect(JSON.stringify(failed)).not.toContain('private details');
     const retry = await jobs.claim(uid);
     if (!retry) throw new Error('Missing retry');
     expect(await jobs.release(retry, 'advance')).toBe('reactions');
@@ -58,6 +70,7 @@ it('recovers failed initial dispatch and quarantines exhausted jobs', async () =
     expect(await jobs.due()).not.toContain(uid);
   } finally {
     dispatch.mockRestore();
+    await ctx.firebase.database?.ref(`deletingUsers/${uid}`).remove();
     await ref.delete();
     await ctx.app.close();
   }

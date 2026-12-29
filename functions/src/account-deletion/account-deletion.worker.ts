@@ -26,7 +26,7 @@ export class AccountDeletionWorker {
     try {
       complete = await this.runPage(claim);
     } catch (error) {
-      await this.jobs.release(claim, 'retry');
+      await this.jobs.release(claim, 'retry', error);
       this.logger.warn({
         message: 'Account deletion page failed',
         uid,
@@ -44,6 +44,7 @@ export class AccountDeletionWorker {
     const { uid, stage } = claim;
     switch (stage) {
       case 'disable_auth':
+        await this.realtime.setDeletionMarker(uid, true);
         await this.users.disableAndRevokeAuthUser(uid);
         break;
       case 'final_reactions':
@@ -69,6 +70,8 @@ export class AccountDeletionWorker {
           claim.cursor = cursor;
           return false;
         }
+        if (stage === 'final_realtime')
+          await this.realtime.setDeletionMarker(uid, false);
         break;
       }
       case 'final_algolia':

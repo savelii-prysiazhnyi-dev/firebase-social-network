@@ -14,6 +14,10 @@ service firebase.storage {
         );
     }
 
+    function hasDeletionJob(uid) {
+      return firestore.exists(/databases/(default)/documents/accountDeletionJobs/$(uid));
+    }
+
     function isValidFileName(fileName) {
       return fileName.size() > 0
         && fileName.size() <= 128
@@ -37,7 +41,8 @@ service firebase.storage {
       allow list: if false;
       allow create: if isVerifiedOwner(uid)
         && isValidFileName(fileName)
-        && isValidImageUpload();
+        && isValidImageUpload()
+        && !hasDeletionJob(uid);
       allow update, delete: if false;
     }
 
@@ -47,7 +52,8 @@ service firebase.storage {
       allow create: if isVerifiedOwner(uid)
         && isValidPostId(postId)
         && isValidFileName(fileName)
-        && isValidImageUpload();
+        && isValidImageUpload()
+        && !hasDeletionJob(uid);
       allow update, delete: if false;
     }
 

@@ -107,10 +107,10 @@ const envSchema = z
         data.FIREBASE_STORAGE_BUCKET ?? fbConfig.storageBucket,
       FIREBASE_DATABASE_URL:
         data.FIREBASE_DATABASE_URL ??
-        fbConfig.databaseURL ??
+        // emulators:exec supplies a legacy namespace. Match the client and deployed emulator rules.
         (data.FIREBASE_DATABASE_EMULATOR_HOST
           ? `https://${projectId}-default-rtdb.firebaseio.com`
-          : undefined),
+          : fbConfig.databaseURL),
       ALGOLIA_APP_ID: data.ALGOLIA_APP_ID?.trim() || undefined,
       ALGOLIA_ADMIN_API_KEY: data.ALGOLIA_ADMIN_API_KEY?.trim() || undefined,
       ALGOLIA_INDEX_NAME: data.ALGOLIA_INDEX_NAME?.trim() || 'chirp_posts',

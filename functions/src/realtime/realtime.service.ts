@@ -90,6 +90,12 @@ export class RealtimeService {
     }
   }
 
+  async setDeletionMarker(uid: string, active: boolean): Promise<void> {
+    const db = this.firebase.database;
+    if (!db) return;
+    await db.ref(`deletingUsers/${uid}`).set(active ? true : null);
+  }
+
   async cleanupUserRealtimeData(uid: string): Promise<void> {
     const db = this.firebase.database;
     if (!db || !uid) {

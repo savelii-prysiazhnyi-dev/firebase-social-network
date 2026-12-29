@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { getFunctions } from 'firebase-admin/functions';
 import { FirebaseAdminService } from '../firebase/firebase-admin.service.js';
+import { RealtimeService } from '../realtime/realtime.service.js';
 import { AccountDeletionRepository } from './account-deletion.repository.js';
 
 export const region = 'europe-west1';
@@ -11,10 +12,29 @@ export class AccountDeletionQueue {
   constructor(
     private readonly firebase: FirebaseAdminService,
     private readonly jobs: AccountDeletionRepository,
+    private readonly realtime: RealtimeService,
   ) {}
 
   async request(uid: string): Promise<void> {
     if (await this.jobs.request(uid)) {
+      // The worker repeats this write before disabling Auth if RTDB is unavailable.
+      // RTDB may buffer writes indefinitely while disconnected.
+      let timer: NodeJS.Timeout | undefined;
+      try {
+        await Promise.race([
+          this.realtime.setDeletionMarker(uid, true),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new Error('Marker timeout')), 2000);
+          }),
+        ]);
+      } catch {
+        this.logger.warn({
+          message: 'Deletion marker pending worker retry',
+          uid,
+        });
+      } finally {
+        clearTimeout(timer);
+      }
       try {
         await this.enqueue(uid);
       } catch {

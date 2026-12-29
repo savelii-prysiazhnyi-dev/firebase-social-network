@@ -281,6 +281,27 @@ describe('Firebase Security Rules (e2e)', () => {
     expect(okRes.status).toBe(200);
     uploadedPaths.push(validPath);
 
+    // The token predates the deletion request. Both upload paths must reject it.
+    const job = ctx.firebase.firestore
+      .collection('accountDeletionJobs')
+      .doc(verifiedUid);
+    await job.create({ status: 'pending' });
+    try {
+      for (const path of [
+        `avatars/${verifiedUid}/blocked.png`,
+        `posts/${verifiedUid}/post-rules-1234/blocked.png`,
+      ]) {
+        const denied = await upload(path, {
+          token: verifiedToken,
+          contentType: 'image/png',
+          body: tinyPng,
+        });
+        expect(denied.status).toBe(403);
+      }
+    } finally {
+      await job.delete();
+    }
+
     // 6b. Public bucket listing is denied (allow list: if false)
     const listRes = await fetch(
       `http://${storageHost}/v0/b/${encodeURIComponent(bucketName)}/o?prefix=${encodeURIComponent(`posts/${verifiedUid}/`)}`,
@@ -428,6 +449,41 @@ describe('Firebase Security Rules (e2e)', () => {
       },
     );
     expect(verifiedTypingOk.status).toBe(200);
+
+    const markerPath = `deletingUsers/${verifiedUid}`;
+    const marker = ctx.firebase.database?.ref(markerPath);
+    if (!marker) throw new Error('RTDB required');
+    await marker.set(true);
+    try {
+      for (const method of ['GET', 'DELETE']) {
+        expect(
+          (await rtdbFetch(markerPath, { token: verifiedToken, method }))
+            .status,
+        ).toBe(401);
+      }
+      const put = { token: verifiedToken, method: 'PUT' };
+      expect(
+        (
+          await rtdbFetch(`status/${verifiedUid}`, {
+            ...put,
+            body: { state: 'offline', lastChanged: { '.sv': 'timestamp' } },
+          })
+        ).status,
+      ).toBe(401);
+      expect(
+        (
+          await rtdbFetch(`typing/${postId}/${verifiedUid}`, {
+            ...put,
+            body: {
+              displayName: 'Verified User',
+              updatedAt: { '.sv': 'timestamp' },
+            },
+          })
+        ).status,
+      ).toBe(401);
+    } finally {
+      await marker.remove();
+    }
 
     const spoofedTypingTimestamp = await rtdbFetch(
       `typing/${postId}/${verifiedUid}`,

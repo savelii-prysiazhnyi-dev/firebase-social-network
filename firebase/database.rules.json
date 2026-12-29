@@ -3,10 +3,15 @@
     ".read": false,
     ".write": false,
 
+    "deletingUsers": {
+      ".read": false,
+      ".write": false
+    },
+
     "status": {
       "$uid": {
         ".read": true,
-        ".write": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid && !root.child('deletingUsers').child($uid).exists()",
         ".validate": "newData.hasChildren(['state', 'lastChanged']) && (newData.child('state').val() === 'online' || newData.child('state').val() === 'offline') && newData.child('lastChanged').val() === now",
         "state": {
           ".validate": "newData.val() === 'online' || newData.val() === 'offline'"
@@ -36,7 +41,7 @@
       "$postId": {
         ".read": true,
         "$uid": {
-          ".write": "auth != null && auth.uid === $uid && $postId.length >= 8 && $postId.length <= 64 && (auth.token.email_verified === true || (auth.token.firebase.sign_in_provider === 'phone' && auth.token.phone_number != null))",
+          ".write": "auth != null && auth.uid === $uid && !root.child('deletingUsers').child($uid).exists() && $postId.length >= 8 && $postId.length <= 64 && (auth.token.email_verified === true || (auth.token.firebase.sign_in_provider === 'phone' && auth.token.phone_number != null))",
           ".validate": "!newData.exists() || (newData.hasChildren(['displayName', 'updatedAt']) && newData.child('displayName').isString() && newData.child('displayName').val().length > 0 && newData.child('displayName').val().length <= 100 && newData.child('updatedAt').val() === now)",
           "displayName": {
             ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 100"
