@@ -16,7 +16,7 @@ export type CreateUserRecord = Omit<
 export type UpdateUserRecord = Partial<CreateUserRecord>;
 
 const USERS_COLLECTION = 'users';
-const BATCH_DELETE_LIMIT = 400;
+const BATCH_DELETE_LIMIT = 50;
 
 @Injectable()
 export class UsersRepository {
@@ -121,55 +121,72 @@ export class UsersRepository {
     }
   }
 
-  async deleteStoragePrefix(prefix: string): Promise<void> {
-    try {
-      await this.firebase.storage.bucket().deleteFiles({ prefix });
-    } catch (err) {
-      this.logger.warn(
-        `Failed to delete storage prefix ${prefix}: ${err instanceof Error ? err.message : String(err)}`,
-      );
-    }
+  async deleteUserCascade(uid: string): Promise<void> {
+    await this.disableAndRevokeAuthUser(uid);
+    while (!(await this.cleanupUserReactions(uid))) continue;
+    while (!(await this.cleanupUserComments(uid))) continue;
+    while (!(await this.cleanupPosts(uid))) continue;
+    while (!(await this.cleanupProfile(uid))) continue;
+    while (!(await this.cleanupStorage(uid))) continue;
+    await this.deleteAuthUser(uid);
   }
 
-  async deleteUserCascade(uid: string): Promise<void> {
-    const db = this.firebase.firestore;
-
-    // 0. Immediately disable Auth account and revoke tokens so no new writes can race deletion
-    await this.disableAndRevokeAuthUser(uid);
-
-    // 1. Delete user's reactions across all posts, updating counters on other users' posts
-    await this.cleanupUserReactions(uid);
-
-    // 2. Delete or soft-delete user's comments across all posts, preserving reply threads & counts
-    await this.cleanupUserComments(uid);
-
-    // 3. Recursively delete user's own posts and their subcollections in bounded pages
-    for (;;) {
-      const postsSnap = await db
-        .collection('posts')
-        .where('authorId', '==', uid)
-        .select()
-        .limit(100)
-        .get();
-      if (postsSnap.empty) {
-        break;
-      }
-      for (const postDoc of postsSnap.docs) {
-        await db.recursiveDelete(postDoc.ref);
-      }
-      if (postsSnap.size < 100) {
-        break;
+  async cleanupStorage(uid: string): Promise<boolean> {
+    for (const prefix of [`avatars/${uid}/`, `posts/${uid}/`]) {
+      const [files] = await this.firebase.storage
+        .bucket()
+        .getFiles({ prefix, maxResults: 100, autoPaginate: false });
+      if (files.length) {
+        await Promise.all(
+          files.map(file => file.delete({ ignoreNotFound: true })),
+        );
+        return false;
       }
     }
+    return true;
+  }
 
-    // 4. Recursively delete user profile document and subcollections (e.g. notifications)
-    await db.recursiveDelete(db.collection(USERS_COLLECTION).doc(uid));
+  async cleanupPosts(uid: string): Promise<boolean> {
+    const posts = await this.firebase.firestore
+      .collection('posts')
+      .where('authorId', '==', uid)
+      .select()
+      .limit(5)
+      .get();
+    for (const post of posts.docs) {
+      if (!(await this.deleteDocumentPage(post.ref, ['comments', 'reactions'])))
+        return false;
+    }
+    return posts.size < 5;
+  }
 
-    // 5. Best-effort delete user's Storage objects
-    await this.deleteStoragePrefix(`avatars/${uid}/`);
-    await this.deleteStoragePrefix(`posts/${uid}/`);
+  cleanupProfile(uid: string): Promise<boolean> {
+    return this.deleteDocumentPage(
+      this.firebase.firestore.collection(USERS_COLLECTION).doc(uid),
+      ['notifications'],
+    );
+  }
 
-    // 6. Delete Firebase Auth account
+  // Keep the parent discoverable until the last page of children is gone.
+  private deleteDocumentPage(
+    ref: DocumentReference,
+    children: string[],
+  ): Promise<boolean> {
+    return this.firebase.firestore.runTransaction(async tx => {
+      await tx.get(ref);
+      for (const name of children) {
+        const page = await tx.get(ref.collection(name).limit(100));
+        if (!page.empty) {
+          for (const child of page.docs) tx.delete(child.ref);
+          return false;
+        }
+      }
+      tx.delete(ref);
+      return true;
+    });
+  }
+
+  async deleteAuthUser(uid: string): Promise<void> {
     try {
       await this.firebase.auth.deleteUser(uid);
     } catch (err) {
@@ -179,43 +196,37 @@ export class UsersRepository {
     }
   }
 
-  private async disableAndRevokeAuthUser(uid: string): Promise<void> {
+  async disableAndRevokeAuthUser(uid: string): Promise<void> {
     try {
       await this.firebase.auth.updateUser(uid, { disabled: true });
       await this.firebase.auth.revokeRefreshTokens(uid);
     } catch (err) {
       if (this.getErrorCode(err) !== 'auth/user-not-found') {
-        this.logger.warn(
-          `Failed to disable/revoke Auth user ${uid}: ${err instanceof Error ? err.message : String(err)}`,
-        );
+        throw err;
       }
     }
   }
 
-  private async cleanupUserReactions(uid: string): Promise<void> {
+  async cleanupUserReactions(uid: string): Promise<boolean> {
     const db = this.firebase.firestore;
     const query = db.collectionGroup('reactions').where('userId', '==', uid);
 
-    for (;;) {
-      const snap = await query.limit(BATCH_DELETE_LIMIT).get();
-      if (snap.empty) {
-        return;
-      }
-
-      for (const reactionDoc of snap.docs) {
-        const postRef = reactionDoc.ref.parent.parent;
-        if (!postRef) {
-          await reactionDoc.ref.delete();
-          continue;
-        }
-
-        await this.removeReactionForDeletedUser(reactionDoc.ref, postRef, uid);
-      }
-
-      if (snap.size < BATCH_DELETE_LIMIT) {
-        return;
-      }
+    const snap = await query.limit(BATCH_DELETE_LIMIT).get();
+    if (snap.empty) {
+      return true;
     }
+
+    for (const reactionDoc of snap.docs) {
+      const postRef = reactionDoc.ref.parent.parent;
+      if (!postRef) {
+        await reactionDoc.ref.delete();
+        continue;
+      }
+
+      await this.removeReactionForDeletedUser(reactionDoc.ref, postRef, uid);
+    }
+
+    return snap.size < BATCH_DELETE_LIMIT;
   }
 
   private async removeReactionForDeletedUser(
@@ -274,37 +285,33 @@ export class UsersRepository {
     });
   }
 
-  private async cleanupUserComments(uid: string): Promise<void> {
+  async cleanupUserComments(uid: string): Promise<boolean> {
     const db = this.firebase.firestore;
     const query = db.collectionGroup('comments').where('authorId', '==', uid);
 
-    for (;;) {
-      const snap = await query.limit(BATCH_DELETE_LIMIT).get();
-      if (snap.empty) {
-        return;
-      }
-
-      // Process replies before top-level comments so parent repliesCount is accurate
-      const docs = [...snap.docs].sort((a, b) => {
-        const aIsReply = a.data().parentCommentId ? 0 : 1;
-        const bIsReply = b.data().parentCommentId ? 0 : 1;
-        return aIsReply - bIsReply;
-      });
-
-      for (const commentDoc of docs) {
-        const postRef = commentDoc.ref.parent.parent;
-        if (!postRef) {
-          await commentDoc.ref.delete();
-          continue;
-        }
-
-        await this.removeCommentForDeletedUser(commentDoc.ref, postRef, uid);
-      }
-
-      if (snap.size < BATCH_DELETE_LIMIT) {
-        return;
-      }
+    const snap = await query.limit(BATCH_DELETE_LIMIT).get();
+    if (snap.empty) {
+      return true;
     }
+
+    // Process replies before top-level comments so parent repliesCount is accurate
+    const docs = [...snap.docs].sort((a, b) => {
+      const aIsReply = a.data().parentCommentId ? 0 : 1;
+      const bIsReply = b.data().parentCommentId ? 0 : 1;
+      return aIsReply - bIsReply;
+    });
+
+    for (const commentDoc of docs) {
+      const postRef = commentDoc.ref.parent.parent;
+      if (!postRef) {
+        await commentDoc.ref.delete();
+        continue;
+      }
+
+      await this.removeCommentForDeletedUser(commentDoc.ref, postRef, uid);
+    }
+
+    return snap.size < BATCH_DELETE_LIMIT;
   }
 
   private async removeCommentForDeletedUser(
