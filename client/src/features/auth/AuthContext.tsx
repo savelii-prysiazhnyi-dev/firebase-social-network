@@ -211,7 +211,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const uid = auth.currentUser?.uid;
       if (uid) {
         if (options?.skipOfflineWrite) {
-          await cancelPresenceOnDisconnect(uid);
+          // Offline RTDB acknowledgements must not hold up local sign-out.
+          void cancelPresenceOnDisconnect(uid);
         } else {
           await setUserOffline(uid);
         }

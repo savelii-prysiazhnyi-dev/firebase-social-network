@@ -13,7 +13,7 @@ import { deleteMyAccount } from '../../auth/api';
 import { useAuth } from '../../auth/hooks';
 import { useRecaptcha } from '../../auth/hooks/useRecaptcha';
 import { formatAuthError } from '../../auth/lib/firebase-auth-errors';
-import { cancelPresenceOnDisconnect } from '../../realtime/presence';
+import { ApiError } from '../../../lib/api';
 import { reauthenticateForDeletion } from '../lib/reauthenticate';
 
 export function DeleteAccountModal({ onClose }: { onClose: () => void }) {
@@ -41,25 +41,29 @@ export function DeleteAccountModal({ onClose }: { onClose: () => void }) {
       setDeleteError('You are no longer signed in.');
       return;
     }
-    let deleted = false;
+    await user.getIdToken(true);
     try {
-      await cancelPresenceOnDisconnect(user.uid);
-      await user.getIdToken(true);
       await deleteMyAccount();
-      deleted = true;
     } catch (err) {
-      setDeleteError(formatAuthError(err));
-    } finally {
-      if (deleted) {
-        try {
-          await signOut({ skipOfflineWrite: true });
-        } catch {
-          // Account is already deleted on the server; proceed with local cleanup.
-        }
-        onClose();
-        void navigate('/');
-      }
+      setDeleteError(
+        err instanceof ApiError &&
+          (err.statusCode === 0 || err.statusCode >= 500)
+          ? 'We couldn’t confirm your request. Deletion may already be in progress. If you’re still signed in, you can safely retry.'
+          : formatAuthError(err),
+      );
+      return;
     }
+    let signOutFailed = false;
+    try {
+      await signOut({ skipOfflineWrite: true });
+    } catch {
+      signOutFailed = true;
+    }
+    onClose();
+    void navigate('/', {
+      replace: true,
+      state: { deletionRequested: true, signOutFailed },
+    });
   };
 
   const handleSendDeletePhoneCode = async () => {
@@ -130,8 +134,9 @@ export function DeleteAccountModal({ onClose }: { onClose: () => void }) {
         Delete your account?
       </h2>
       <p className="mt-2 text-[13px] leading-relaxed text-text-secondary">
-        This is permanent. Your profile, posts, comments, reactions and uploaded
-        photos will be deleted and cannot be recovered.
+        You’ll be signed out when your request is accepted. Your profile, posts,
+        comments, reactions and photos will be removed in the background. This
+        cannot be undone.
       </p>
 
       {isPasswordProvider && (

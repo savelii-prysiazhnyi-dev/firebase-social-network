@@ -1,3 +1,4 @@
+import { Alert } from '../../components/ui/Alert';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
@@ -19,6 +20,8 @@ const SORT_OPTIONS = [
 
 interface FeedLocationState {
   focusComposer?: number;
+  deletionRequested?: boolean;
+  signOutFailed?: boolean;
 }
 
 export function FeedPage() {
@@ -29,8 +32,8 @@ export function FeedPage() {
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const query = (searchParams.get('q') ?? '').trim();
-  const focusToken = (location.state as FeedLocationState | null)
-    ?.focusComposer;
+  const state = location.state as FeedLocationState | null;
+  const focusToken = state?.focusComposer;
 
   const feedQuery = useFeedPosts(sort, query);
   const { hasNewPosts, acknowledge } = useNewPostsSignal(
@@ -66,6 +69,17 @@ export function FeedPage() {
 
   return (
     <div>
+      {state?.deletionRequested && (!firebaseUser || state.signOutFailed) && (
+        <Alert
+          className="mb-4"
+          variant={state.signOutFailed ? 'error' : 'success'}
+        >
+          Account deletion requested. Your data is being removed in the
+          background.
+          {state.signOutFailed &&
+            ' We couldn’t sign you out. Please sign out manually on this device.'}
+        </Alert>
+      )}
       <div className="mb-4 flex items-center justify-between">
         <h1 className="text-lg font-semibold">
           {query ? 'Search results' : 'Feed'}
