@@ -1,4 +1,5 @@
-import { UsersRepository } from '../src/users/users.repository.js';
+import { drainDeletion } from './helpers/deletion.js';
+import { AccountDeletionQueue } from '../src/account-deletion/account-deletion.queue.js';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type {
@@ -217,14 +218,14 @@ describe('Users endpoints (e2e)', () => {
       .collection('reactions')
       .doc(uid)
       .set({ userId: uid, type: 'like' });
-    const repo = ctx.app.get(UsersRepository);
+    await ctx.app.get(AccountDeletionQueue).request(uid);
     const failure = vi
       .spyOn(auth, 'deleteUser')
       .mockRejectedValueOnce(new Error('interrupted'));
     try {
-      await expect(repo.deleteUserCascade(uid)).rejects.toThrow('interrupted');
+      await expect(drainDeletion(ctx, uid)).rejects.toThrow('interrupted');
       expect((await auth.getUser(uid)).disabled).toBe(true);
-      await repo.deleteUserCascade(uid);
+      await drainDeletion(ctx, uid);
       expect((await post.get()).get('likesCount')).toBe(1);
     } finally {
       failure.mockRestore();
@@ -246,7 +247,18 @@ describe('Users endpoints (e2e)', () => {
     await request(server)
       .delete('/api/users/me')
       .set('Authorization', `Bearer ${verifiedToken}`)
-      .expect(204);
+      .expect(202, { status: 'accepted' });
+    expect((await postRef.get()).exists).toBe(true);
+    await request(server)
+      .post('/api/users/sync')
+      .set('Authorization', `Bearer ${verifiedToken}`)
+      .send({})
+      .expect(403);
+    await request(server)
+      .delete('/api/users/me')
+      .set('Authorization', `Bearer ${verifiedToken}`)
+      .expect(202);
+    await drainDeletion(ctx, verifiedUid);
 
     // Profile doc and owned post are gone
     const userSnap = await ctx.firebase.firestore
@@ -271,7 +283,8 @@ describe('Users endpoints (e2e)', () => {
     await request(server)
       .delete('/api/users/me')
       .set('Authorization', `Bearer ${unverifiedToken}`)
-      .expect(204);
+      .expect(202, { status: 'accepted' });
+    await drainDeletion(ctx, unverifiedUid);
   });
 
   it('updates counters and preserves reply threads on other users posts when deleting an account', async () => {
@@ -349,7 +362,8 @@ describe('Users endpoints (e2e)', () => {
       await request(server)
         .delete('/api/users/me')
         .set('Authorization', `Bearer ${actorToken}`)
-        .expect(204);
+        .expect(202, { status: 'accepted' });
+      await drainDeletion(ctx, actor.uid);
 
       // Verify post counters were decremented (like: 1->0, comments: 3->1 because actor's leaf & soft-deleted parent both decrement commentsCount)
       const afterPostRes = await request(server)
@@ -428,7 +442,8 @@ describe('Users endpoints (e2e)', () => {
       await request(server)
         .delete('/api/users/me')
         .set('Authorization', `Bearer ${phoneUser.idToken}`)
-        .expect(204);
+        .expect(202, { status: 'accepted' });
+      await drainDeletion(ctx, phoneUser.uid);
     } finally {
       try {
         await ctx.firebase.auth.deleteUser(phoneUser.uid);

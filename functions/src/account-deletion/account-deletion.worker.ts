@@ -46,12 +46,16 @@ export class AccountDeletionWorker {
       case 'disable_auth':
         await this.users.disableAndRevokeAuthUser(uid);
         break;
+      case 'final_reactions':
       case 'reactions':
         return this.users.cleanupUserReactions(uid);
+      case 'final_comments':
       case 'comments':
         return this.users.cleanupUserComments(uid);
+      case 'final_posts':
       case 'posts':
         return this.users.cleanupPosts(uid);
+      case 'final_profile':
       case 'profile':
         return this.users.cleanupProfile(uid);
       case 'storage':
@@ -67,6 +71,7 @@ export class AccountDeletionWorker {
         }
         break;
       }
+      case 'final_algolia':
       case 'algolia':
         await this.algolia.deletePostsByAuthor(uid);
         break;

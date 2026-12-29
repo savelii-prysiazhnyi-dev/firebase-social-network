@@ -1,3 +1,4 @@
+import { drainDeletion } from './helpers/deletion.js';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { expectApiError } from './helpers/expect-api-error.js';
@@ -263,7 +264,8 @@ describe('Realtime Database Integration (e2e)', () => {
     await request(ctx.app.getHttpServer())
       .delete('/api/users/me')
       .set('Authorization', `Bearer ${bobToken}`)
-      .expect(204);
+      .expect(202, { status: 'accepted' });
+    await drainDeletion(ctx, bobUid);
 
     const bobStatusAfterDelete = await rtdb.ref(`status/${bobUid}`).get();
     expect(bobStatusAfterDelete.exists()).toBe(false);

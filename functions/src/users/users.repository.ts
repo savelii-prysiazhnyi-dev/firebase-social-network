@@ -121,16 +121,6 @@ export class UsersRepository {
     }
   }
 
-  async deleteUserCascade(uid: string): Promise<void> {
-    await this.disableAndRevokeAuthUser(uid);
-    while (!(await this.cleanupUserReactions(uid))) continue;
-    while (!(await this.cleanupUserComments(uid))) continue;
-    while (!(await this.cleanupPosts(uid))) continue;
-    while (!(await this.cleanupProfile(uid))) continue;
-    while (!(await this.cleanupStorage(uid))) continue;
-    await this.deleteAuthUser(uid);
-  }
-
   async cleanupStorage(uid: string): Promise<boolean> {
     for (const prefix of [`avatars/${uid}/`, `posts/${uid}/`]) {
       const [files] = await this.firebase.storage

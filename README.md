@@ -119,3 +119,12 @@ pnpm --dir client check
    ```bash
    pnpm --dir functions algolia:reindex
    ```
+
+## Account deletion
+
+After reauthentication within five minutes, `DELETE /api/users/me` returns **202 Accepted** with `{"status":"accepted"}` when the deletion job is durable. The browser signs out. Pending accounts cannot submit other API mutations. Cleanup runs in bounded pages and may take time. The API and client retain their existing timeouts.
+
+- **Deployment.** Enable Cloud Tasks and Cloud Scheduler in the production project. Deploy all functions together in `europe-west1`. The Firebase CLI creates the queue for `processAccountDeletion` and schedule for `recoverAccountDeletions`. The deploy identity needs queue and scheduler management permissions. The API, worker and recovery runtime identities need task enqueue permission and permission to act as the task identity. Grant that identity invocation access to the private gen 2 worker. Verify dispatch and recovery with a disposable test account before enabling production use.
+- **Recovery.** Firestore stores server-only `accountDeletionJobs/{uid}`. The scheduler runs every five minutes and dispatches up to 100 due jobs, including expired six-minute leases. A final sweep starts at least 65 minutes after Auth removal to clean up late writes. Never reuse a UID while its job exists. Configure Firestore TTL on `expiresAt` for the collection group to expire completed jobs after seven days.
+- **Operations.** Monitor failed jobs, old pending jobs and enqueue errors. After ten unsuccessful claims without a checkpoint, a job moves to `failed`. Resolve the cause, verify the UID and stage, then set `attempts` to zero, `owner` to null, `status` to `pending` and `recoverAt` to the current Firestore timestamp. Leave the stage and cursor intact.
+- **Local development.** The Functions emulator uses the Tasks emulator. For standalone Nest development with Auth, Firestore, Storage and RTDB emulator hosts configured, a local poller runs the same worker. Integration tests drive task delivery and advance the delayed sweep directly. Scheduler jobs require manual invocation in the Emulator Suite.

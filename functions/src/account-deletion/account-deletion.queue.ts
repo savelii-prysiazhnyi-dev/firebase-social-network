@@ -26,7 +26,11 @@ export class AccountDeletionQueue {
 
   async enqueue(uid: string): Promise<void> {
     // Standalone Nest dev server polls the same jobs without cloud credentials.
-    if (process.env.FIRESTORE_EMULATOR_HOST) return;
+    if (
+      process.env.FIRESTORE_EMULATOR_HOST &&
+      !process.env.CLOUD_TASKS_EMULATOR_HOST
+    )
+      return;
     await getFunctions(this.firebase.app)
       .taskQueue<{ uid: string }>(
         `locations/${region}/functions/processAccountDeletion`,

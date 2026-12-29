@@ -12,8 +12,7 @@ import {
   isTrustedGoogleAvatarUrl,
 } from '../common/utils/storage-url.util.js';
 import { firebaseConfig } from '../config/firebase.config.js';
-import { RealtimeService } from '../realtime/realtime.service.js';
-import { AlgoliaService } from '../search/algolia.service.js';
+import { AccountDeletionQueue } from '../account-deletion/account-deletion.queue.js';
 import type {
   PublicUserProfileResponse,
   SyncUserInput,
@@ -30,8 +29,7 @@ const DELETE_ACCOUNT_MAX_AUTH_AGE_SECONDS = 300;
 export class UsersService {
   constructor(
     private readonly usersRepository: UsersRepository,
-    private readonly realtimeService: RealtimeService,
-    private readonly algoliaService: AlgoliaService,
+    private readonly deletionQueue: AccountDeletionQueue,
     @Inject(firebaseConfig.KEY)
     private readonly fbConfig: ConfigType<typeof firebaseConfig>,
   ) {}
@@ -180,11 +178,7 @@ export class UsersService {
       );
     }
 
-    await this.usersRepository.deleteUserCascade(user.uid);
-    await Promise.all([
-      this.realtimeService.cleanupUserRealtimeData(user.uid),
-      this.algoliaService.deletePostsByAuthor(user.uid),
-    ]);
+    await this.deletionQueue.request(user.uid);
   }
 
   private assertValidAvatarStoragePath(uid: string, path: string): void {

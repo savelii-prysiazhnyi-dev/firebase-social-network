@@ -1,5 +1,6 @@
 import {
   Body,
+  SetMetadata,
   Controller,
   Delete,
   Get,
@@ -9,7 +10,7 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { ApiAcceptedResponse, ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AllowUnverified } from '../common/decorators/allow-unverified.decorator.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import { Public } from '../common/decorators/public.decorator.js';
@@ -57,9 +58,16 @@ export class UsersController {
 
   @Delete('me')
   @AllowUnverified()
-  @HttpCode(HttpStatus.NO_CONTENT)
-  deleteMyAccount(@CurrentUser() user: AuthenticatedUser): Promise<void> {
-    return this.usersService.deleteMyAccount(user);
+  @SetMetadata('accountDeletionRequest', true)
+  @ApiAcceptedResponse({
+    description: 'Account deletion accepted for background processing',
+  })
+  @HttpCode(HttpStatus.ACCEPTED)
+  async deleteMyAccount(
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<{ status: 'accepted' }> {
+    await this.usersService.deleteMyAccount(user);
+    return { status: 'accepted' };
   }
 
   @Get(':uid')

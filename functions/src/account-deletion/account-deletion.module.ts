@@ -13,6 +13,6 @@ import { AccountDeletionWorker } from './account-deletion.worker.js';
     AccountDeletionRepository,
     AccountDeletionWorker,
   ],
-  exports: [AccountDeletionQueue],
+  exports: [AccountDeletionQueue, UsersRepository],
 })
 export class AccountDeletionModule {}

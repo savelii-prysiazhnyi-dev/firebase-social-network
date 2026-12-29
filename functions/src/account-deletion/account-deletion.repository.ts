@@ -13,6 +13,11 @@ export const stages = [
   'realtime',
   'algolia',
   'delete_auth',
+  'final_reactions',
+  'final_comments',
+  'final_posts',
+  'final_profile',
+  'final_algolia',
   'final_storage',
   'final_realtime',
   'done',
@@ -122,7 +127,7 @@ export class AccountDeletionRepository {
       const completed = stage === 'done';
       // Allow existing ID tokens to expire before checking direct writes again.
       const delay =
-        job.stage === 'delete_auth' && stage === 'final_storage'
+        job.stage === 'delete_auth' && stage === 'final_reactions'
           ? 65 * 60_000
           : 0;
       tx.update(ref, {

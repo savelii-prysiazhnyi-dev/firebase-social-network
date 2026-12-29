@@ -1,6 +1,7 @@
+import { AccountDeletionQueue } from '../src/account-deletion/account-deletion.queue.js';
 import { randomUUID } from 'node:crypto';
 import { Timestamp } from 'firebase-admin/firestore';
-import { it, expect } from 'vitest';
+import { it, expect, vi } from 'vitest';
 import {
   AccountDeletionRepository,
   deletionCollection,
@@ -30,6 +31,33 @@ it('deduplicates requests and fences stale workers after lease recovery', async 
     expect(await jobs.release(retry, 'advance')).toBe('reactions');
     expect((await ref.get()).get('attempts')).toBe(0);
   } finally {
+    await ref.delete();
+    await ctx.app.close();
+  }
+});
+
+it('recovers failed initial dispatch and quarantines exhausted jobs', async () => {
+  const ctx = await createTestApp();
+  const queue = ctx.app.get(AccountDeletionQueue);
+  const jobs = ctx.app.get(AccountDeletionRepository);
+  const uid = randomUUID();
+  const ref = ctx.firebase.firestore.collection(deletionCollection).doc(uid);
+  const dispatch = vi
+    .spyOn(queue, 'enqueue')
+    .mockRejectedValueOnce(new Error('unavailable'))
+    .mockResolvedValue(undefined);
+  try {
+    await queue.request(uid);
+    expect((await ref.get()).get('status')).toBe('pending');
+    dispatch.mockClear();
+    await queue.recover();
+    expect(dispatch).toHaveBeenCalledWith(uid);
+    await ref.update({ attempts: 10 });
+    expect(await jobs.claim(uid)).toBeNull();
+    expect((await ref.get()).get('status')).toBe('failed');
+    expect(await jobs.due()).not.toContain(uid);
+  } finally {
+    dispatch.mockRestore();
     await ref.delete();
     await ctx.app.close();
   }

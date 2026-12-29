@@ -7,8 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthenticatedUser } from '../common/types/authenticated-user.type.js';
 import type { UserProfileResponse } from './dto/user.schemas.js';
 import type { UsersRepository } from './users.repository.js';
-import type { RealtimeService } from '../realtime/realtime.service.js';
-import type { AlgoliaService } from '../search/algolia.service.js';
+import type { AccountDeletionQueue } from '../account-deletion/account-deletion.queue.js';
 import { UsersService } from './users.service.js';
 
 const mockUser: AuthenticatedUser = {
@@ -43,14 +42,8 @@ describe('UsersService', () => {
     update: ReturnType<typeof vi.fn>;
     syncAuthProfile: ReturnType<typeof vi.fn>;
     deleteStorageObject: ReturnType<typeof vi.fn>;
-    deleteUserCascade: ReturnType<typeof vi.fn>;
   };
-  let realtime: {
-    cleanupUserRealtimeData: ReturnType<typeof vi.fn>;
-  };
-  let algolia: {
-    deletePostsByAuthor: ReturnType<typeof vi.fn>;
-  };
+  const queue = { request: vi.fn() };
   let service: UsersService;
 
   beforeEach(() => {
@@ -60,18 +53,11 @@ describe('UsersService', () => {
       update: vi.fn(),
       syncAuthProfile: vi.fn().mockResolvedValue(undefined),
       deleteStorageObject: vi.fn().mockResolvedValue(undefined),
-      deleteUserCascade: vi.fn().mockResolvedValue(undefined),
     };
-    realtime = {
-      cleanupUserRealtimeData: vi.fn().mockResolvedValue(undefined),
-    };
-    algolia = {
-      deletePostsByAuthor: vi.fn().mockResolvedValue(undefined),
-    };
+    queue.request.mockReset();
     service = new UsersService(
       repo as unknown as UsersRepository,
-      realtime as unknown as RealtimeService,
-      algolia as unknown as AlgoliaService,
+      queue as unknown as AccountDeletionQueue,
       {
         projectId: 'demo',
         storageBucket: 'demo.appspot.com',
@@ -220,14 +206,12 @@ describe('UsersService', () => {
     );
   });
 
-  it('deleteMyAccount delegates to deleteUserCascade and cleans up RTDB and Algolia data', async () => {
+  it('deleteMyAccount queues the authenticated user for deletion', async () => {
     await service.deleteMyAccount({
       ...mockUser,
       authTime: Math.floor(Date.now() / 1000),
     });
-    expect(repo.deleteUserCascade).toHaveBeenCalledWith('uid-1');
-    expect(realtime.cleanupUserRealtimeData).toHaveBeenCalledWith('uid-1');
-    expect(algolia.deletePostsByAuthor).toHaveBeenCalledWith('uid-1');
+    expect(queue.request).toHaveBeenCalledWith('uid-1');
   });
 
   it('deleteMyAccount rejects stale auth_time older than 5 minutes with 403', async () => {
@@ -237,6 +221,6 @@ describe('UsersService', () => {
         authTime: Math.floor(Date.now() / 1000) - 600,
       }),
     ).rejects.toThrow(ForbiddenException);
-    expect(repo.deleteUserCascade).not.toHaveBeenCalled();
+    expect(queue.request).not.toHaveBeenCalled();
   });
 });

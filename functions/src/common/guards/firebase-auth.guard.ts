@@ -1,3 +1,4 @@
+import { deletionCollection } from '../../account-deletion/account-deletion.repository.js';
 import {
   type CanActivate,
   type ExecutionContext,
@@ -69,6 +70,20 @@ export class FirebaseAuthGuard implements CanActivate {
       );
     }
 
+    if (
+      ['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method) &&
+      !this.reflector.get<boolean>(
+        'accountDeletionRequest',
+        context.getHandler(),
+      )
+    ) {
+      const deletion = await this.firebase.firestore
+        .collection(deletionCollection)
+        .doc(user.uid)
+        .get();
+      if (deletion.exists)
+        throw new ForbiddenException('Account deletion is in progress');
+    }
     request.user = user;
     return true;
   }
