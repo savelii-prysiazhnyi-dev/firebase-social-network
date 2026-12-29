@@ -30,6 +30,8 @@ No Firebase cloud project or billing account is required for local development (
    cp client/.env.example client/.env.development
    ```
 
+   If upgrading an older backend configuration, remove `PORT` and all `FIREBASE_*` entries from `functions/.env.local`. Firebase reserves these names. The emulator supplies project settings and standalone Nest defaults to port 3000.
+
 3. **Build both services:**
    ```bash
    pnpm --dir functions build
