@@ -3,6 +3,7 @@ import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Modal } from '../../../components/ui/Modal';
 import { ApiError } from '../../../lib/api';
+import { useAuth } from '../../auth/hooks';
 import { useDeletePost } from '../hooks';
 import type { Post } from '../types';
 
@@ -17,14 +18,24 @@ export function DeletePostModal({
   onClose,
   onDeleted,
 }: DeletePostModalProps) {
+  const { firebaseUser, requireVerifiedAuth } = useAuth();
   const deletePost = useDeletePost();
   const [error, setError] = useState<string | null>(null);
 
   const handleConfirm = async () => {
-    if (!post) return;
+    if (
+      !post ||
+      !firebaseUser ||
+      post.authorId !== firebaseUser.uid ||
+      !requireVerifiedAuth()
+    )
+      return;
     setError(null);
     try {
-      await deletePost.mutateAsync(post.id);
+      await deletePost.mutateAsync({
+        postId: post.id,
+        viewerUid: firebaseUser.uid,
+      });
       onClose();
       onDeleted?.();
     } catch (err) {

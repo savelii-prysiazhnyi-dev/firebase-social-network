@@ -100,11 +100,14 @@ export function PostComposer({ titleInputRef }: PostComposerProps) {
       }
 
       await createPost.mutateAsync({
-        ...(postId ? { id: postId } : {}),
-        title: values.title,
-        text: values.text,
-        photoURL,
-        photoStoragePath,
+        viewerUid: firebaseUser.uid,
+        input: {
+          ...(postId ? { id: postId } : {}),
+          title: values.title,
+          text: values.text,
+          photoURL,
+          photoStoragePath,
+        },
       });
 
       form.reset();

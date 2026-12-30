@@ -71,6 +71,30 @@ export function normalizeAxiosError(error: unknown): ApiError {
   });
 }
 
+// Check the initiating account before and after fetching its token. An
+// explicit header prevents the Axios interceptor from substituting a new session.
+export async function mutationAuthConfig(uid: string) {
+  const user = auth.currentUser;
+  if (!user || user.uid !== uid) {
+    throw new ApiError({
+      statusCode: 401,
+      error: 'Unauthorized',
+      message: 'Your account changed. Please retry.',
+    });
+  }
+
+  const token = await user.getIdToken();
+  if (auth.currentUser !== user) {
+    throw new ApiError({
+      statusCode: 401,
+      error: 'Unauthorized',
+      message: 'Your account changed. Please retry.',
+    });
+  }
+
+  return { headers: { Authorization: `Bearer ${token}` } };
+}
+
 export interface CreateApiClientOptions {
   baseURL?: string;
   getToken?: () => Promise<string | null>;

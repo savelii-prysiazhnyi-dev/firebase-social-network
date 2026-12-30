@@ -1,5 +1,5 @@
 import type { AxiosRequestConfig } from 'axios';
-import { apiClient } from '../../lib/api';
+import { apiClient, mutationAuthConfig } from '../../lib/api';
 import type {
   CreatePostInput,
   FeedSort,
@@ -61,22 +61,37 @@ export async function getPost(
   return data;
 }
 
-export async function createPost(input: CreatePostInput): Promise<Post> {
-  const { data } = await apiClient.post<Post>('/posts', input);
+export async function createPost(
+  input: CreatePostInput,
+  viewerUid: string,
+): Promise<Post> {
+  const { data } = await apiClient.post<Post>(
+    '/posts',
+    input,
+    await mutationAuthConfig(viewerUid),
+  );
   return data;
 }
 
 export async function updatePost(
   postId: string,
   input: UpdatePostInput,
+  viewerUid: string,
 ): Promise<Post> {
   const { data } = await apiClient.patch<Post>(
     `/posts/${encodeURIComponent(postId)}`,
     input,
+    await mutationAuthConfig(viewerUid),
   );
   return data;
 }
 
-export async function deletePost(postId: string): Promise<void> {
-  await apiClient.delete(`/posts/${encodeURIComponent(postId)}`);
+export async function deletePost(
+  postId: string,
+  viewerUid: string,
+): Promise<void> {
+  await apiClient.delete(
+    `/posts/${encodeURIComponent(postId)}`,
+    await mutationAuthConfig(viewerUid),
+  );
 }

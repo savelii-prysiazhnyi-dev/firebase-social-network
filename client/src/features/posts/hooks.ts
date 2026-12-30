@@ -106,34 +106,42 @@ export function usePost(postId: string | undefined) {
 }
 
 export function useCreatePost() {
-  const { key } = usePostViewer();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: CreatePostInput) => createPost(input),
-    onMutate: () => key,
-    onSuccess: (created, _input, viewerKey) => {
-      if (viewerKey)
-        queryClient.setQueryData([...viewerKey, 'detail', created.id], created);
+    mutationFn: ({
+      input,
+      viewerUid,
+    }: {
+      input: CreatePostInput;
+      viewerUid: string;
+    }) => createPost(input, viewerUid),
+    onSuccess: (created, { viewerUid }) => {
+      queryClient.setQueryData(
+        [...viewerPostsKey(viewerUid), 'detail', created.id],
+        created,
+      );
       void queryClient.invalidateQueries({ queryKey: POSTS_QUERY_KEY });
     },
   });
 }
 
 export function useUpdatePost() {
-  const { key } = usePostViewer();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({
       postId,
       input,
+      viewerUid,
     }: {
       postId: string;
       input: UpdatePostInput;
-    }) => updatePost(postId, input),
-    onMutate: () => key,
-    onSuccess: (updated, _input, viewerKey) => {
-      if (viewerKey)
-        queryClient.setQueryData([...viewerKey, 'detail', updated.id], updated);
+      viewerUid: string;
+    }) => updatePost(postId, input, viewerUid),
+    onSuccess: (updated, { viewerUid }) => {
+      queryClient.setQueryData(
+        [...viewerPostsKey(viewerUid), 'detail', updated.id],
+        updated,
+      );
       void queryClient.invalidateQueries({ queryKey: POSTS_QUERY_KEY });
     },
   });
@@ -142,8 +150,14 @@ export function useUpdatePost() {
 export function useDeletePost() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (postId: string) => deletePost(postId),
-    onSuccess: (_data, postId) => {
+    mutationFn: ({
+      postId,
+      viewerUid,
+    }: {
+      postId: string;
+      viewerUid: string;
+    }) => deletePost(postId, viewerUid),
+    onSuccess: (_data, { postId }) => {
       queryClient.removeQueries({
         queryKey: POSTS_QUERY_KEY,
         predicate: ({ queryKey }) =>

@@ -1,4 +1,4 @@
-import { apiClient } from '../../lib/api';
+import { apiClient, mutationAuthConfig } from '../../lib/api';
 import type { PostReactionType } from '../posts/types';
 
 export interface ReactionMutationResponse {
@@ -12,14 +12,22 @@ export interface ReactionMutationResponse {
 export async function setPostReaction(
   postId: string,
   type: PostReactionType,
+  viewerUid: string,
 ): Promise<ReactionMutationResponse> {
   const { data } = await apiClient.put<ReactionMutationResponse>(
     `/posts/${encodeURIComponent(postId)}/reaction`,
     { type },
+    await mutationAuthConfig(viewerUid),
   );
   return data;
 }
 
-export async function removePostReaction(postId: string): Promise<void> {
-  await apiClient.delete(`/posts/${encodeURIComponent(postId)}/reaction`);
+export async function removePostReaction(
+  postId: string,
+  viewerUid: string,
+): Promise<void> {
+  await apiClient.delete(
+    `/posts/${encodeURIComponent(postId)}/reaction`,
+    await mutationAuthConfig(viewerUid),
+  );
 }

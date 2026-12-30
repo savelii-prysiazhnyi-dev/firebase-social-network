@@ -178,6 +178,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const requireVerifiedAuth = useCallback(
     (prompt = 'Sign in to join the conversation'): boolean => {
+      if (isAuthLoading || auth.currentUser?.uid !== firebaseUser?.uid)
+        return false;
       if (!firebaseUser) {
         openAuthModal('sign-in', prompt);
         return false;
@@ -188,7 +190,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       return true;
     },
-    [firebaseUser, isVerified, openAuthModal],
+    [firebaseUser, isVerified, isAuthLoading, openAuthModal],
   );
 
   const refreshAuthUser = useCallback(async (): Promise<User | null> => {

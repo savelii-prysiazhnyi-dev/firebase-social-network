@@ -38,8 +38,9 @@ export function PostCard({
 
   const handleReact = (clicked: PostReactionType) => {
     if (toggleReaction.isPending) return;
-    if (!requireVerifiedAuth('Sign in to react to posts')) return;
-    toggleReaction.mutate({ post, clicked });
+    if (!requireVerifiedAuth('Sign in to react to posts') || !firebaseUser)
+      return;
+    toggleReaction.mutate({ post, clicked, viewerUid: firebaseUser.uid });
   };
 
   useLayoutEffect(() => {

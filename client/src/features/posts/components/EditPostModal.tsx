@@ -22,7 +22,7 @@ interface EditPostModalProps {
 }
 
 export function EditPostModal({ post, onClose }: EditPostModalProps) {
-  const { firebaseUser } = useAuth();
+  const { firebaseUser, requireVerifiedAuth } = useAuth();
   const updatePost = useUpdatePost();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -84,7 +84,13 @@ export function EditPostModal({ post, onClose }: EditPostModalProps) {
   };
 
   const onSubmit = async (values: PostFormValues) => {
-    if (!post || !firebaseUser) return;
+    if (
+      !post ||
+      !firebaseUser ||
+      post.authorId !== firebaseUser.uid ||
+      !requireVerifiedAuth()
+    )
+      return;
     setSubmitError(null);
     setSubmitting(true);
     try {
@@ -108,6 +114,7 @@ export function EditPostModal({ post, onClose }: EditPostModalProps) {
       }
 
       await updatePost.mutateAsync({
+        viewerUid: firebaseUser.uid,
         postId: post.id,
         input: {
           title: values.title,

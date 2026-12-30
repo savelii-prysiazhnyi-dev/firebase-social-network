@@ -3,7 +3,6 @@ import {
   useMutation,
   useQueryClient,
 } from '@tanstack/react-query';
-import { useAuth } from '../auth/hooks';
 import { POSTS_QUERY_KEY, viewerPostsKey } from '../posts/hooks';
 import type {
   PaginatedPostsResponse,
@@ -21,6 +20,7 @@ const REACTIONS_MUTATION_KEY = ['reactions'] as const;
 interface ToggleReactionVars {
   post: Post;
   clicked: PostReactionType;
+  viewerUid: string;
 }
 
 interface RollbackContext {
@@ -77,21 +77,19 @@ function updateCachedPosts(
 
 export function useTogglePostReaction() {
   const queryClient = useQueryClient();
-  const { firebaseUser } = useAuth();
-  const viewerKey = viewerPostsKey(firebaseUser?.uid ?? null);
 
   return useMutation({
     mutationKey: REACTIONS_MUTATION_KEY,
-    mutationFn: async ({ post, clicked }: ToggleReactionVars) => {
+    mutationFn: async ({ post, clicked, viewerUid }: ToggleReactionVars) => {
       const next = resolveNextReaction(post.myReaction, clicked);
       if (next === null) {
-        await removePostReaction(post.id);
+        await removePostReaction(post.id, viewerUid);
         return {
           postId: post.id,
           nextReaction: null as PostReactionType | null,
         };
       }
-      const server = await setPostReaction(post.id, next);
+      const server = await setPostReaction(post.id, next, viewerUid);
       return {
         postId: post.id,
         nextReaction: server.myReaction,
@@ -100,7 +98,12 @@ export function useTogglePostReaction() {
         hotScore: server.hotScore,
       };
     },
-    onMutate: async ({ post, clicked }): Promise<RollbackContext> => {
+    onMutate: async ({
+      post,
+      clicked,
+      viewerUid,
+    }): Promise<RollbackContext> => {
+      const viewerKey = viewerPostsKey(viewerUid);
       await queryClient.cancelQueries({ queryKey: viewerKey });
 
       const previousState: RollbackContext['previousState'] = {
