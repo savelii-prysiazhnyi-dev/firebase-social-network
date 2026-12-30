@@ -1,6 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { mutationAuthConfig } from '../../lib/api';
-import { getPost } from '../posts/api';
+import { readLegacyPostStats } from '../posts/api';
 import { beginPostWrite, patchPosts } from '../posts/cache';
 import type { Post, PostReactionType } from '../posts/types';
 import { removePostReaction, setPostReaction } from './api';
@@ -33,7 +32,7 @@ export function useTogglePostReaction() {
       if (next) return setPostReaction(post.id, next, viewerUid);
       const result = await removePostReaction(post.id, viewerUid);
       // Older deployments return an empty 204.
-      return result || getPost(post.id, await mutationAuthConfig(viewerUid));
+      return result || readLegacyPostStats(post.id, viewerUid);
     },
     onMutate: ({ post, clicked, viewerUid }) => {
       const release = beginPostWrite(viewerUid, post.id);
@@ -47,8 +46,10 @@ export function useTogglePostReaction() {
     onError: (_error, { post, viewerUid }, context) => {
       if (context) patchPosts(client, viewerUid, post.id, reactionFields(post));
     },
-    onSuccess: (result, { post, viewerUid }) =>
-      patchPosts(client, viewerUid, post.id, reactionFields(result)),
+    onSuccess: (result, { post, viewerUid }) => {
+      if (result)
+        patchPosts(client, viewerUid, post.id, reactionFields(result));
+    },
     onSettled: (_data, _error, _vars, context) => context?.release(),
   });
 }

@@ -3,6 +3,7 @@ import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import type { InternalAxiosRequestConfig } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useCreateComment } from '../comments/hooks';
 import { createComment, updateComment, deleteComment } from '../comments/api';
 import { apiClient } from '../../lib/api';
 import { removePostReaction, setPostReaction } from '../reactions/api';
@@ -122,6 +123,29 @@ describe('post mutation identity', () => {
     },
   );
 
+  it('keeps a legacy comment write successful if its follow-up read fails', async () => {
+    const client = new QueryClient();
+    let mutation: ReturnType<typeof useCreateComment> | undefined;
+    function Probe() {
+      mutation = useCreateComment('post-1');
+      return null;
+    }
+    renderToString(
+      createElement(QueryClientProvider, { client }, createElement(Probe)),
+    );
+    if (!mutation) throw new Error('Missing hook');
+    adapter
+      .mockResolvedValueOnce({ status: 201, data: { id: 'comment-1' } })
+      .mockRejectedValueOnce(new Error('offline'));
+    await expect(
+      mutation.mutateAsync({ viewerUid: 'alice', input: { text: 'hello' } }),
+    ).resolves.toBeUndefined();
+    expect(adapter).toHaveBeenCalledTimes(2);
+    expect(adapter).toHaveBeenLastCalledWith(
+      expect.objectContaining({ method: 'get', url: '/posts/post-1' }),
+    );
+    client.clear();
+  });
   it('rolls back the initiating viewer only when a reaction fails after a switch', async () => {
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false } },

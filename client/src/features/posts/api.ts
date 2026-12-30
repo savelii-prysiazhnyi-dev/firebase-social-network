@@ -61,6 +61,17 @@ export async function getPost(
   return data;
 }
 
+// During a staggered rollout the write may succeed without returning stats.
+// Failure of this optional read must never turn that write into a failed mutation.
+export async function readLegacyPostStats(postId: string, viewerUid: string) {
+  try {
+    return await getPost(postId, await mutationAuthConfig(viewerUid));
+  } catch {
+    // Retain the existing card until refresh, including any optimistic reaction.
+    return undefined;
+  }
+}
+
 export async function createPost(
   input: CreatePostInput,
   viewerUid: string,

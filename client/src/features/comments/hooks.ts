@@ -4,8 +4,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { beginPostWrite, patchPosts } from '../posts/cache';
-import { mutationAuthConfig } from '../../lib/api';
-import { getPost } from '../posts/api';
+import { readLegacyPostStats } from '../posts/api';
 import {
   createComment,
   deleteComment,
@@ -69,9 +68,9 @@ function useCommentWrite<T>(
       try {
         const result = await write(input, viewerUid);
         void client.invalidateQueries({ queryKey: commentsQueryKey(postId) });
-        const { commentsCount, hotScore } =
-          result ||
-          (await getPost(postId, await mutationAuthConfig(viewerUid)));
+        const stats = result || (await readLegacyPostStats(postId, viewerUid));
+        if (!stats) return;
+        const { commentsCount, hotScore } = stats;
         patchPosts(client, viewerUid, postId, { commentsCount, hotScore });
       } finally {
         release();
