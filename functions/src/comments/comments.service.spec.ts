@@ -63,7 +63,9 @@ describe('CommentsService', () => {
       createTransactional: vi.fn(),
       findByPost: vi.fn(),
       updateOwned: vi.fn(),
-      deleteOwnedTransactional: vi.fn().mockResolvedValue(undefined),
+      deleteOwnedTransactional: vi
+        .fn()
+        .mockResolvedValue({ changed: true, commentsCount: 1, hotScore: 45 }),
       findAuthorsByUids: vi
         .fn()
         .mockResolvedValue(
@@ -125,6 +127,7 @@ describe('CommentsService', () => {
       postAuthorId: 'uid-bob',
       postTitle: 'Bob Post Title',
       postHotScore: 42000,
+      commentsCount: 2,
       parentCommentAuthorId: 'uid-carol',
     });
 
@@ -133,6 +136,7 @@ describe('CommentsService', () => {
       parentCommentId: 'parent-1',
     });
 
+    expect(res.postStats).toEqual({ commentsCount: 2, hotScore: 42000 });
     expect(res.id).toBe('comment-1');
     expect(res.author?.displayName).toBe('Alice');
     expect(repo.createTransactional).toHaveBeenCalledWith({
@@ -176,7 +180,10 @@ describe('CommentsService', () => {
     expect(updated.isEdited).toBe(true);
     expect(updated.text).toBe('Edited text');
 
-    await service.deleteComment(makeUser(), 'post-1', 'comment-1');
+    expect(
+      await service.deleteComment(makeUser(), 'post-1', 'comment-1'),
+    ).toEqual({ postId: 'post-1', commentsCount: 1, hotScore: 45 });
+    expect(algolia.partialUpdateHotScore).toHaveBeenCalledWith('post-1', 45);
     expect(repo.deleteOwnedTransactional).toHaveBeenCalledWith({
       postId: 'post-1',
       commentId: 'comment-1',

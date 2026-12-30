@@ -23,7 +23,7 @@ export class ReactionsRepository {
   async setReactionTransactional(
     postId: string,
     uid: string,
-    type: PostReactionType,
+    type: PostReactionType | null,
   ): Promise<SetReactionResult> {
     const db = this.firebase.firestore;
     const postRef = db.collection(POSTS_COLLECTION).doc(postId);
@@ -99,7 +99,9 @@ export class ReactionsRepository {
       });
 
       const now = Timestamp.now();
-      if (reactionSnap.exists) {
+      if (type === null) {
+        tx.delete(reactionRef);
+      } else if (reactionSnap.exists) {
         tx.update(reactionRef, {
           type,
           updatedAt: now,
@@ -131,59 +133,6 @@ export class ReactionsRepository {
         postTitle,
         changed: true,
       };
-    });
-  }
-
-  async removeReactionTransactional(
-    postId: string,
-    uid: string,
-  ): Promise<void> {
-    const db = this.firebase.firestore;
-    const postRef = db.collection(POSTS_COLLECTION).doc(postId);
-    const reactionRef = postRef.collection(REACTIONS_SUBCOLLECTION).doc(uid);
-
-    await db.runTransaction(async tx => {
-      const [postSnap, reactionSnap] = await Promise.all([
-        tx.get(postRef),
-        tx.get(reactionRef),
-      ]);
-
-      if (!postSnap.exists) {
-        throw new RepositoryError('post_missing');
-      }
-
-      if (!reactionSnap.exists) {
-        return;
-      }
-
-      const postData = postSnap.data() ?? {};
-      const likesCount = this.toCount(postData.likesCount);
-      const dislikesCount = this.toCount(postData.dislikesCount);
-      const commentsCount = this.toCount(postData.commentsCount);
-      const createdAtMs = this.toMillis(postData.createdAt);
-      const previousType = this.toReactionType(reactionSnap.data());
-
-      const nextLikes = Math.max(
-        0,
-        likesCount - (previousType === 'like' ? 1 : 0),
-      );
-      const nextDislikes = Math.max(
-        0,
-        dislikesCount - (previousType === 'dislike' ? 1 : 0),
-      );
-      const nextHotScore = computeHotScore({
-        likesCount: nextLikes,
-        commentsCount,
-        dislikesCount: nextDislikes,
-        createdAtMs,
-      });
-
-      tx.delete(reactionRef);
-      tx.update(postRef, {
-        likesCount: nextLikes,
-        dislikesCount: nextDislikes,
-        hotScore: nextHotScore,
-      });
     });
   }
 

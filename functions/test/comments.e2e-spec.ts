@@ -244,7 +244,7 @@ describe('Comments & Replies endpoints (e2e)', () => {
     await request(server)
       .delete(`/api/posts/${post.id}/comments/${topComment.id}`)
       .set('Authorization', `Bearer ${aliceToken}`)
-      .expect(204);
+      .expect(200);
 
     const listAfterSoftDelete = (
       await request(server).get(`/api/posts/${post.id}/comments`).expect(200)
@@ -285,7 +285,7 @@ describe('Comments & Replies endpoints (e2e)', () => {
     await request(server)
       .delete(`/api/posts/${post.id}/comments/${reply.id}`)
       .set('Authorization', `Bearer ${bobToken}`)
-      .expect(204);
+      .expect(200);
 
     const listAfterCleanup = (
       await request(server).get(`/api/posts/${post.id}/comments`).expect(200)

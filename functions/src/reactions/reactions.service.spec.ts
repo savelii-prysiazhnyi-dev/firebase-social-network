@@ -23,7 +23,6 @@ function makeUser(uid = 'uid-alice'): AuthenticatedUser {
 describe('ReactionsService', () => {
   let repo: {
     setReactionTransactional: ReturnType<typeof vi.fn>;
-    removeReactionTransactional: ReturnType<typeof vi.fn>;
   };
   let notifications: {
     notify: ReturnType<typeof vi.fn>;
@@ -36,7 +35,6 @@ describe('ReactionsService', () => {
   beforeEach(() => {
     repo = {
       setReactionTransactional: vi.fn(),
-      removeReactionTransactional: vi.fn(),
     };
     notifications = {
       notify: vi.fn().mockResolvedValue(undefined),
@@ -118,16 +116,38 @@ describe('ReactionsService', () => {
     expect(notifications.notify).not.toHaveBeenCalled();
   });
 
+  it('publishes the committed removal score once', async () => {
+    const response = {
+      postId: 'p',
+      likesCount: 2,
+      dislikesCount: 0,
+      hotScore: 42,
+      myReaction: null,
+    };
+    for (const changed of [true, false]) {
+      repo.setReactionTransactional.mockResolvedValueOnce({
+        changed,
+        response,
+      });
+      expect(await service.removeReaction(makeUser(), 'p')).toEqual(response);
+    }
+    expect(algolia.partialUpdateHotScore).toHaveBeenCalledExactlyOnceWith(
+      'p',
+      42,
+    );
+    expect(notifications.notify).not.toHaveBeenCalled();
+  });
   it('delegates removeReaction and propagates the repository error', async () => {
     const error = new RepositoryError('post_missing');
-    repo.removeReactionTransactional.mockRejectedValueOnce(error);
+    repo.setReactionTransactional.mockRejectedValueOnce(error);
 
     await expect(
       service.removeReaction(makeUser(), 'missing-post'),
     ).rejects.toBe(error);
-    expect(repo.removeReactionTransactional).toHaveBeenCalledWith(
+    expect(repo.setReactionTransactional).toHaveBeenCalledWith(
       'missing-post',
       'uid-alice',
+      null,
     );
   });
 

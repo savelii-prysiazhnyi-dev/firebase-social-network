@@ -17,13 +17,21 @@ function setup(stage: Stage) {
     release: vi.fn().mockResolvedValue('reactions'),
   };
   const queue = { enqueue: vi.fn() };
-  const users = { disableAndRevokeAuthUser: vi.fn(), cleanupStorage: vi.fn() };
+  const users = {
+    cleanupUserReactions: vi.fn(),
+    cleanupUserComments: vi.fn(),
+    disableAndRevokeAuthUser: vi.fn(),
+    cleanupStorage: vi.fn(),
+  };
   const realtime = {
     setDeletionMarker: vi.fn(),
     cleanupUserRealtimeData: vi.fn(),
     removeTypingPage: vi.fn(),
   };
-  const algolia = { deletePostsByAuthor: vi.fn() };
+  const algolia = {
+    partialUpdateHotScore: vi.fn(),
+    deletePostsByAuthor: vi.fn(),
+  };
   const worker = new AccountDeletionWorker(
     jobs as unknown as AccountDeletionRepository,
     queue as unknown as AccountDeletionQueue,
@@ -35,6 +43,27 @@ function setup(stage: Stage) {
 }
 
 describe('AccountDeletionWorker', () => {
+  it.each([
+    'comments',
+    'reactions',
+    'final_comments',
+    'final_reactions',
+  ] as const)('flushes committed scores on a failed %s page', async stage => {
+    const { users, worker, algolia } = setup(stage);
+    const cleanup = stage.endsWith('comments')
+      ? users.cleanupUserComments
+      : users.cleanupUserReactions;
+    cleanup.mockImplementation((_uid: string, scores: Map<string, number>) => {
+      scores.set('post', 1);
+      scores.set('post', 2);
+      throw new Error('offline');
+    });
+    await expect(worker.process('alice')).rejects.toThrow('offline');
+    expect(algolia.partialUpdateHotScore).toHaveBeenCalledExactlyOnceWith(
+      'post',
+      2,
+    );
+  });
   it('requires the realtime marker before disabling Auth', async () => {
     const { worker, realtime, users, jobs, claim } = setup('disable_auth');
     const failure = new Error('offline');

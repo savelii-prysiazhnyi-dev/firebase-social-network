@@ -51,10 +51,21 @@ export class ReactionsService {
     return result.response;
   }
 
-  removeReaction(user: AuthenticatedUser, postId: string): Promise<void> {
-    return this.reactionsRepository.removeReactionTransactional(
-      postId,
-      user.uid,
-    );
+  async removeReaction(
+    user: AuthenticatedUser,
+    postId: string,
+  ): Promise<ReactionMutationResponse> {
+    const { response, changed } =
+      await this.reactionsRepository.setReactionTransactional(
+        postId,
+        user.uid,
+        null,
+      );
+    if (changed)
+      await this.algoliaService.partialUpdateHotScore(
+        postId,
+        response.hotScore,
+      );
+    return response;
   }
 }

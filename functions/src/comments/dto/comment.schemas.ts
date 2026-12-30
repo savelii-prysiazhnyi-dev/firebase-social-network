@@ -36,6 +36,12 @@ export const listCommentsQuerySchema = z.object({
 
 export type ListCommentsQuery = z.infer<typeof listCommentsQuerySchema>;
 
+export interface PostStats {
+  commentsCount: number;
+  hotScore: number;
+}
+export type CreatedComment = CommentResponse & { postStats: PostStats };
+export type DeletedComment = PostStats & { postId: string };
 export interface CommentResponse {
   id: string;
   postId: string;

@@ -149,7 +149,7 @@ describe('Reactions & Ranked Feed endpoints (e2e)', () => {
     await request(server)
       .delete(`/api/posts/${post.id}/reaction`)
       .set('Authorization', `Bearer ${userTokens[0]}`)
-      .expect(204);
+      .expect(200);
 
     // 1. Like
     const likeRes = await request(server)
@@ -195,16 +195,16 @@ describe('Reactions & Ranked Feed endpoints (e2e)', () => {
     expect(disliked.likesCount).toBe(0);
     expect(disliked.dislikesCount).toBe(1);
 
-    // 5. Remove reaction (204) + idempotent second DELETE (204)
+    // 5. Remove reaction (200) + idempotent second DELETE (200)
     await request(server)
       .delete(`/api/posts/${post.id}/reaction`)
       .set('Authorization', `Bearer ${userTokens[0]}`)
-      .expect(204);
+      .expect(200);
 
     await request(server)
       .delete(`/api/posts/${post.id}/reaction`)
       .set('Authorization', `Bearer ${userTokens[0]}`)
-      .expect(204);
+      .expect(200);
 
     const afterDelete = (
       await request(server)

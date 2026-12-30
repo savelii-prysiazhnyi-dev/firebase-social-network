@@ -1,3 +1,4 @@
+import type { CreatedComment, DeletedComment } from './dto/comment.schemas.js';
 import {
   Body,
   Controller,
@@ -10,7 +11,12 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import {
+  ApiCreatedResponse,
+  ApiOkResponse,
+  ApiBearerAuth,
+  ApiTags,
+} from '@nestjs/swagger';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import { Public } from '../common/decorators/public.decorator.js';
 import { DocumentIdPipe } from '../common/pipes/document-id.pipe.js';
@@ -43,12 +49,16 @@ export class CommentsController {
   }
 
   @Post()
+  @ApiCreatedResponse({
+    description:
+      'Created comment with postStats containing commentsCount and hotScore',
+  })
   @HttpCode(HttpStatus.CREATED)
   createComment(
     @CurrentUser() user: AuthenticatedUser,
     @Param('postId', DocumentIdPipe) postId: string,
     @Body({ schema: createCommentSchema }) body: CreateCommentInput,
-  ): Promise<CommentResponse> {
+  ): Promise<CreatedComment> {
     return this.commentsService.createComment(user, postId, body);
   }
 
@@ -63,12 +73,13 @@ export class CommentsController {
   }
 
   @Delete(':commentId')
-  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOkResponse({ description: 'Returns postId, commentsCount and hotScore' })
+  @HttpCode(HttpStatus.OK)
   deleteComment(
     @CurrentUser() user: AuthenticatedUser,
     @Param('postId', DocumentIdPipe) postId: string,
     @Param('commentId', DocumentIdPipe) commentId: string,
-  ): Promise<void> {
+  ): Promise<DeletedComment> {
     return this.commentsService.deleteComment(user, postId, commentId);
   }
 }

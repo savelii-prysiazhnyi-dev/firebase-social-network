@@ -38,6 +38,7 @@ export interface CreateCommentResult {
   postAuthorId: string | null;
   postTitle: string;
   postHotScore: number;
+  commentsCount: number;
   parentCommentAuthorId: string | null;
 }
 
@@ -162,6 +163,7 @@ export class CommentsRepository {
         postAuthorId,
         postTitle,
         postHotScore: nextHotScore,
+        commentsCount: nextCommentsCount,
         parentCommentAuthorId,
       };
     });
@@ -264,14 +266,14 @@ export class CommentsRepository {
     postId: string;
     commentId: string;
     authorId: string;
-  }): Promise<void> {
+  }) {
     const { postId, commentId, authorId } = params;
     const db = this.firebase.firestore;
     const postRef = db.collection(POSTS_COLLECTION).doc(postId);
     const commentsCol = postRef.collection(COMMENTS_SUBCOLLECTION);
     const commentRef = commentsCol.doc(commentId);
 
-    await db.runTransaction(async tx => {
+    return db.runTransaction(async tx => {
       const [postSnap, commentSnap] = await Promise.all([
         tx.get(postRef),
         tx.get(commentRef),
@@ -289,9 +291,6 @@ export class CommentsRepository {
       if (record.authorId !== authorId) {
         throw new RepositoryError('comment_delete_denied');
       }
-      if (record.isDeleted) {
-        return;
-      }
 
       const parentRef = record.parentCommentId
         ? commentsCol.doc(record.parentCommentId)
@@ -304,6 +303,17 @@ export class CommentsRepository {
       const commentsCount = this.toCount(postData.commentsCount);
       const postCreatedAtMs = this.toMillis(postData.createdAt);
 
+      if (record.isDeleted)
+        return {
+          changed: false,
+          commentsCount,
+          hotScore: computeHotScore({
+            likesCount,
+            commentsCount,
+            dislikesCount,
+            createdAtMs: postCreatedAtMs,
+          }),
+        };
       const nextCommentsCount = Math.max(0, commentsCount - 1);
       const nextHotScore = computeHotScore({
         likesCount,
@@ -344,6 +354,11 @@ export class CommentsRepository {
         commentsCount: nextCommentsCount,
         hotScore: nextHotScore,
       });
+      return {
+        changed: true,
+        commentsCount: nextCommentsCount,
+        hotScore: nextHotScore,
+      };
     });
   }
 

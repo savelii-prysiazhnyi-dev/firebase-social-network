@@ -7,7 +7,7 @@ import {
   Param,
   Put,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { ApiOkResponse, ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import { DocumentIdPipe } from '../common/pipes/document-id.pipe.js';
 import type { AuthenticatedUser } from '../common/types/authenticated-user.type.js';
@@ -35,11 +35,15 @@ export class ReactionsController {
   }
 
   @Delete(':id/reaction')
-  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOkResponse({
+    description:
+      'Returns postId, null myReaction, likesCount, dislikesCount and hotScore',
+  })
+  @HttpCode(HttpStatus.OK)
   removeReaction(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', DocumentIdPipe) id: string,
-  ): Promise<void> {
+  ): Promise<ReactionMutationResponse> {
     return this.reactionsService.removeReaction(user, id);
   }
 }

@@ -49,10 +49,26 @@ export class AccountDeletionWorker {
         break;
       case 'final_reactions':
       case 'reactions':
-        return this.users.cleanupUserReactions(uid);
       case 'final_comments':
-      case 'comments':
-        return this.users.cleanupUserComments(uid);
+      case 'comments': {
+        const scores = new Map<string, number>();
+        try {
+          return await (stage === 'reactions' || stage === 'final_reactions'
+            ? this.users.cleanupUserReactions(uid, scores)
+            : this.users.cleanupUserComments(uid, scores));
+        } finally {
+          // A later item may fail after earlier transactions have already committed.
+          const entries = [...scores];
+          for (let i = 0; i < entries.length; i += 5)
+            await Promise.all(
+              entries
+                .slice(i, i + 5)
+                .map(([id, score]) =>
+                  this.algolia.partialUpdateHotScore(id, score),
+                ),
+            );
+        }
+      }
       case 'final_posts':
       case 'posts':
         return this.users.cleanupPosts(uid);

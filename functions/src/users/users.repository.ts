@@ -197,7 +197,10 @@ export class UsersRepository {
     }
   }
 
-  async cleanupUserReactions(uid: string): Promise<boolean> {
+  async cleanupUserReactions(
+    uid: string,
+    scores: Map<string, number>,
+  ): Promise<boolean> {
     const db = this.firebase.firestore;
     const query = db.collectionGroup('reactions').where('userId', '==', uid);
 
@@ -213,7 +216,12 @@ export class UsersRepository {
         continue;
       }
 
-      await this.removeReactionForDeletedUser(reactionDoc.ref, postRef, uid);
+      const score = await this.removeReactionForDeletedUser(
+        reactionDoc.ref,
+        postRef,
+        uid,
+      );
+      if (score !== undefined) scores.set(postRef.id, score);
     }
 
     return snap.size < BATCH_DELETE_LIMIT;
@@ -223,10 +231,10 @@ export class UsersRepository {
     reactionRef: DocumentReference,
     postRef: DocumentReference,
     uid: string,
-  ): Promise<void> {
+  ): Promise<number | undefined> {
     const db = this.firebase.firestore;
 
-    await db.runTransaction(async tx => {
+    return db.runTransaction(async tx => {
       const [reactionSnap, postSnap] = await Promise.all([
         tx.get(reactionRef),
         tx.get(postRef),
@@ -272,10 +280,14 @@ export class UsersRepository {
       });
 
       tx.update(postRef, { likesCount, dislikesCount, hotScore });
+      return hotScore;
     });
   }
 
-  async cleanupUserComments(uid: string): Promise<boolean> {
+  async cleanupUserComments(
+    uid: string,
+    scores: Map<string, number>,
+  ): Promise<boolean> {
     const db = this.firebase.firestore;
     const query = db.collectionGroup('comments').where('authorId', '==', uid);
 
@@ -298,7 +310,12 @@ export class UsersRepository {
         continue;
       }
 
-      await this.removeCommentForDeletedUser(commentDoc.ref, postRef, uid);
+      const score = await this.removeCommentForDeletedUser(
+        commentDoc.ref,
+        postRef,
+        uid,
+      );
+      if (score !== undefined) scores.set(postRef.id, score);
     }
 
     return snap.size < BATCH_DELETE_LIMIT;
@@ -308,10 +325,10 @@ export class UsersRepository {
     commentRef: DocumentReference,
     postRef: DocumentReference,
     uid: string,
-  ): Promise<void> {
+  ): Promise<number | undefined> {
     const db = this.firebase.firestore;
 
-    await db.runTransaction(async tx => {
+    return db.runTransaction(async tx => {
       const [commentSnap, postSnap] = await Promise.all([
         tx.get(commentRef),
         tx.get(postRef),
@@ -362,6 +379,7 @@ export class UsersRepository {
         }
       } else {
         tx.delete(commentRef);
+        if (wasAlreadyDeleted) return;
       }
 
       const likesCount =
@@ -385,7 +403,7 @@ export class UsersRepository {
       });
 
       if (repliesCount > 0) {
-        return;
+        return hotScore;
       }
 
       if (parentRef && parentSnap?.exists) {
@@ -405,6 +423,7 @@ export class UsersRepository {
           });
         }
       }
+      return hotScore;
     });
   }
 

@@ -1,3 +1,4 @@
+import type { CreatedComment, DeletedComment } from './dto/comment.schemas.js';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { AuthenticatedUser } from '../common/types/authenticated-user.type.js';
 import type { PostAuthorSummary } from '../posts/dto/post.schemas.js';
@@ -63,12 +64,13 @@ export class CommentsService {
     user: AuthenticatedUser,
     postId: string,
     input: CreateCommentInput,
-  ): Promise<CommentResponse> {
+  ): Promise<CreatedComment> {
     const {
       record,
       postAuthorId,
       postTitle,
       postHotScore,
+      commentsCount,
       parentCommentAuthorId,
     } = await this.commentsRepository.createTransactional({
       postId,
@@ -106,7 +108,10 @@ export class CommentsService {
       photoURL: user.photoURL,
     };
 
-    return this.toResponse(record, author);
+    return {
+      ...this.toResponse(record, author),
+      postStats: { commentsCount, hotScore: postHotScore },
+    };
   }
 
   async updateComment(
@@ -135,12 +140,16 @@ export class CommentsService {
     user: AuthenticatedUser,
     postId: string,
     commentId: string,
-  ): Promise<void> {
-    await this.commentsRepository.deleteOwnedTransactional({
-      postId,
-      commentId,
-      authorId: user.uid,
-    });
+  ): Promise<DeletedComment> {
+    const { changed, ...stats } =
+      await this.commentsRepository.deleteOwnedTransactional({
+        postId,
+        commentId,
+        authorId: user.uid,
+      });
+    if (changed)
+      await this.algoliaService.partialUpdateHotScore(postId, stats.hotScore);
+    return { postId, ...stats };
   }
 
   private toResponse(
