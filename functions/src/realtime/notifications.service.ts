@@ -27,11 +27,10 @@ export class NotificationsService {
     }
 
     try {
-      await this.notificationsRepository.create(params);
-    } catch (err) {
-      this.logger.warn(
-        `Failed to persist notification for ${params.recipientUid}: ${err instanceof Error ? err.message : String(err)}`,
-      );
+      if (!(await this.notificationsRepository.create(params))) return;
+    } catch {
+      this.logger.warn('Notification persistence failed');
+      return;
     }
 
     await this.realtimeService.incrementUnreadNotifications(

@@ -41,7 +41,7 @@ describe('NotificationsService', () => {
 
   beforeEach(() => {
     repo = {
-      create: vi.fn().mockResolvedValue(makeRecord()),
+      create: vi.fn().mockResolvedValue(true),
       findByUser: vi.fn(),
       markAllRead: vi.fn().mockResolvedValue(2),
       markOneRead: vi.fn().mockResolvedValue(true),
@@ -98,7 +98,7 @@ describe('NotificationsService', () => {
     expect(realtime.incrementUnreadNotifications).not.toHaveBeenCalled();
   });
 
-  it('still increments RTDB counter when Firestore write fails', async () => {
+  it('does not increment RTDB counter when Firestore write fails', async () => {
     repo.create.mockRejectedValueOnce(new Error('firestore offline'));
 
     await expect(
@@ -113,9 +113,18 @@ describe('NotificationsService', () => {
       }),
     ).resolves.toBeUndefined();
 
-    expect(realtime.incrementUnreadNotifications).toHaveBeenCalledWith(
-      'uid-alice',
-    );
+    expect(realtime.incrementUnreadNotifications).not.toHaveBeenCalled();
+  });
+  it('does not increment on a suppressed event', async () => {
+    repo.create.mockResolvedValueOnce(false);
+    await service.notify({
+      recipientUid: 'alice',
+      actorId: 'bob',
+      postId: 'post',
+      postTitle: 'title',
+      type: 'dislike',
+    });
+    expect(realtime.incrementUnreadNotifications).not.toHaveBeenCalled();
   });
 
   it('lists notifications with hydrated actors and deleted-user fallback', async () => {

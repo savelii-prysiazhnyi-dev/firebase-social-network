@@ -149,3 +149,7 @@ After reauthentication within five minutes, `DELETE /api/users/me` returns **202
 Reaction PUT and DELETE return HTTP 200 with `postId`, `myReaction`, `likesCount`, `dislikesCount` and `hotScore`. Removing an absent reaction returns the current counters. Comment creation returns HTTP 201 with a comment and `postStats` containing `commentsCount` and `hotScore`. Comment deletion returns HTTP 200 with `postId` and both stats. Counts come from the committed Firestore transactions. Ranking updates to Algolia are best effort, including removals during account cleanup. Use the manual reindex workflow to repair historical score drift.
 
 Loaded lists keep their order through reactions and comment changes. Refresh or use the new-post banner to replace a list with its latest first page. Load more follows the original server cursor and suppresses duplicates. A post promoted above the cursor may appear only after refresh. Changing viewers, reloading or losing an inactive cache can start a fresh list.
+
+## Reaction notifications
+
+Each actor has one reaction notification per recipient and post. Switching type updates the existing item. Removing a reaction preserves history. A read item can alert again 24 hours after its last alert. Older auto-ID entries remain historical. The RTDB badge increments only after a new unread transition commits. If cross-store delivery fails, recount unread entries under `users/{uid}/notifications` and repair `notifications/{uid}/unreadCount` during a quiet period.

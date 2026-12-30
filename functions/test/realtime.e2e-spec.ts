@@ -158,6 +158,22 @@ describe('Realtime Database Integration (e2e)', () => {
       .get();
     expect(aliceNotifAfterLike.val()).toBe(1);
 
+    const react = async (type: string) =>
+      request(ctx.app.getHttpServer())
+        .put(`/api/posts/${createdPostId}/reaction`)
+        .set('Authorization', `Bearer ${bobToken}`)
+        .send({ type })
+        .expect(200);
+    await request(ctx.app.getHttpServer())
+      .delete(`/api/posts/${createdPostId}/reaction`)
+      .set('Authorization', `Bearer ${bobToken}`)
+      .expect(200);
+    await react('like');
+    await react('dislike');
+    await react('like');
+    const badge = rtdb.ref(`notifications/${aliceUid}/unreadCount`);
+    expect((await badge.get()).val()).toBe(1);
+
     // 4. Bob comments on Alice's post → unreadCount = 2
     await request(ctx.app.getHttpServer())
       .post(`/api/posts/${createdPostId}/comments`)
@@ -255,6 +271,25 @@ describe('Realtime Database Integration (e2e)', () => {
       items: Array<{ read: boolean }>;
     };
     expect(listAfterRead.items.every(item => item.read)).toBe(true);
+
+    const history = ctx.firebase.firestore
+      .collection('users')
+      .doc(aliceUid)
+      .collection('notifications');
+    const entry = history.doc(listBody.items[1].id);
+    const original = (await entry.get()).get('createdAt') as unknown;
+    await react('dislike');
+    expect((await entry.get()).data()).toMatchObject({
+      type: 'dislike',
+      read: true,
+      createdAt: original,
+    });
+    expect((await badge.get()).val()).toBe(0);
+    await entry.update({ createdAt: new Date(Date.now() - 86400000) });
+    await react('like');
+    expect((await entry.get()).get('read')).toBe(false);
+    expect((await badge.get()).val()).toBe(1);
+    expect((await history.get()).size).toBe(2);
 
     // 6. Seed status/{bobUid} and delete Bob's account → RTDB nodes cleaned up
     await rtdb

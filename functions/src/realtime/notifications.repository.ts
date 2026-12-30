@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import {
   type DocumentData,
@@ -13,6 +14,7 @@ import type {
   NotificationType,
 } from './dto/notification.schemas.js';
 
+const REACTION_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 const USERS_COLLECTION = 'users';
 const NOTIFICATIONS_SUBCOLLECTION = 'notifications';
 const MARK_READ_BATCH_LIMIT = 200;
@@ -54,45 +56,56 @@ interface NotificationCursorPayload {
 export class NotificationsRepository {
   constructor(private readonly firebase: FirebaseAdminService) {}
 
-  async create(params: CreateNotificationRecord): Promise<NotificationRecord> {
+  // True only when the caller should increment the unread badge.
+  async create(params: CreateNotificationRecord): Promise<boolean> {
+    const { actorId, postId, type, recipientUid } = params;
     const db = this.firebase.firestore;
-    const ref = db
+    const notifications = db
       .collection(USERS_COLLECTION)
-      .doc(params.recipientUid)
-      .collection(NOTIFICATIONS_SUBCOLLECTION)
-      .doc();
-
-    const now = Timestamp.now();
-    const createdAtMs = now.toMillis();
-    const postTitle = this.truncate(params.postTitle, 120);
-    const commentPreview = params.commentPreview
-      ? this.truncate(params.commentPreview, 160)
-      : null;
-    const commentId = params.commentId ?? null;
-
-    await ref.set({
-      type: params.type,
-      actorId: params.actorId,
-      postId: params.postId,
-      postTitle,
-      commentId,
-      commentPreview,
+      .doc(recipientUid)
+      .collection(NOTIFICATIONS_SUBCOLLECTION);
+    const record = {
+      type,
+      actorId,
+      postId,
+      postTitle: this.truncate(params.postTitle, 120),
+      commentId: params.commentId ?? null,
+      commentPreview: params.commentPreview
+        ? this.truncate(params.commentPreview, 160)
+        : null,
       read: false,
-      createdAt: now,
-    });
-
-    return {
-      id: ref.id,
-      type: params.type,
-      actorId: params.actorId,
-      postId: params.postId,
-      postTitle,
-      commentId,
-      commentPreview,
-      read: false,
-      createdAtMs,
-      createdAt: now.toDate().toISOString(),
+      createdAt: Timestamp.now(),
     };
+    if (type !== 'like' && type !== 'dislike') {
+      await notifications.add(record);
+      return true;
+    }
+    const key = createHash('sha256')
+      .update(JSON.stringify([postId, actorId]))
+      .digest('hex');
+    const ref = notifications.doc('reaction_' + key);
+    const post = db.collection('posts').doc(postId);
+    const reaction = post.collection('reactions').doc(actorId);
+    return db.runTransaction(async tx => {
+      const [current, existing, source] = await tx.getAll(reaction, ref, post);
+      if (
+        current.get('type') !== type ||
+        source.get('authorId') !== recipientUid
+      )
+        return false;
+      if (existing.exists) {
+        const prior = this.toRecord(existing);
+        if (
+          !prior.read ||
+          record.createdAt.toMillis() - prior.createdAtMs < REACTION_COOLDOWN_MS
+        ) {
+          if (prior.type !== type) tx.update(ref, { type });
+          return false;
+        }
+      }
+      tx.set(ref, record);
+      return true;
+    });
   }
 
   async findByUser(
