@@ -159,3 +159,9 @@ Each actor has one reaction notification per recipient and post. Switching type 
 Search hides the feed sort switch and restores the previous selection when cleared. Algolia ranks by relevance with score and date as custom ranking criteria. The client requests hot order for Firestore fallback. Direct Firestore search callers can also request latest.
 
 Multi-term Firestore searches scan at most 100 candidates and one lookahead per request. Empty intermediate pages can have a continuation. Keep using Load more until the cursor is absent. A search keeps its original provider across pages. If Algolia becomes unavailable during pagination, retry the same page after HTTP 503.
+
+### Firestore token backfill
+
+Deploy the Unicode token writer first. Firestore indexes up to 120 words and prefixes per post, with prefixes from two to twelve code points and up to five query terms. Latin accents fold while Ukrainian letters remain distinct. Historical posts need a separate token backfill even after an Algolia reindex.
+
+Build with `pnpm --dir functions build`. For a local dry run use `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 pnpm --dir functions search:backfill --project demo-twitter-app`. For an authorized cloud migration use application default credentials with an explicit project ID and no emulator host. Review the dry run first. Add `--apply` to update searchTokens only. Pages report counts and the last processed ID. Resume a stopped run with `--after DOCUMENT_ID` from the same run and mode. A write conflict triggers a fresh read and up to two retries. Verify with a fresh dry run and sample queries. To revert tokenization, rerun the repair using the previous token builder.

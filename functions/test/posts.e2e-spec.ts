@@ -1,3 +1,4 @@
+import { backfillTokens } from '../src/scripts/search-token-pages.js';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type {
@@ -340,6 +341,39 @@ describe('Posts endpoints (e2e)', () => {
       const cleanup = db.batch();
       refs.forEach(ref => cleanup.delete(ref));
       await cleanup.commit();
+    }
+  });
+  it('dry runs and resumes Unicode token repair without editing content', async () => {
+    const db = ctx.firebase.firestore;
+    const ref = db.collection('posts').doc('zzzzzzunicode' + Date.now());
+    const original = {
+      title: 'Київ',
+      text: 'Firebase',
+      searchTokens: ['firebase'],
+      createdAt: new Date(),
+      authorId: aliceUid,
+      hotScore: 12,
+    };
+    await ref.set(original);
+    try {
+      const after = 'zzzzzzunicod';
+      expect((await backfillTokens(db, false, after)).changed).toBe(1);
+      expect((await ref.get()).get('searchTokens')).toEqual(['firebase']);
+      expect((await backfillTokens(db, true, after)).changed).toBe(1);
+      expect((await backfillTokens(db, true, after)).changed).toBe(0);
+      expect((await ref.get()).data()).toMatchObject({
+        title: 'Київ',
+        hotScore: 12,
+      });
+      const res = await request(ctx.app.getHttpServer())
+        .get('/api/posts')
+        .query({ q: 'КИЇ firebase' })
+        .expect(200);
+      expect(
+        (res.body as PaginatedPostsResponse).items.map(p => p.id),
+      ).toContain(ref.id);
+    } finally {
+      await ref.delete();
     }
   });
   it('searches posts by prefix and multi-word queries and re-indexes on edit', async () => {

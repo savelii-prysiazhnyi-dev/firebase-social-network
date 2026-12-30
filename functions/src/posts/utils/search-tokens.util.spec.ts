@@ -16,6 +16,35 @@ describe('search-tokens.util', () => {
     expect(tokens).toContain('transact');
   });
 
+  it('preserves Cyrillic distinctions and matches mixed-language prefixes', () => {
+    const tokens = buildSearchTokens('КИЇВ Привіт', 'Firebase йод 42');
+    expect(tokens).toEqual(
+      expect.arrayContaining(['київ', 'прив', 'йод', '42']),
+    );
+    expect(tokens).not.toContain('киів');
+    expect(tokens).not.toContain('иод');
+    expect(extractQueryTokens('Киі\u0308в Firebase')).toEqual([
+      'firebase',
+      'київ',
+    ]);
+    expect(
+      matchesAllQueryTokens(
+        'Київ',
+        'Firebase',
+        extractQueryTokens('Firebase Киї'),
+      ),
+    ).toBe(true);
+    expect(
+      matchesAllQueryTokens(
+        'Львів',
+        'Firebase',
+        extractQueryTokens('Firebase Киї'),
+      ),
+    ).toBe(false);
+    expect(extractQueryTokens('я 1')).toEqual([]);
+    expect(buildSearchTokens('𐐨𐐩𐐪', '')).toEqual(['𐐨𐐩𐐪', '𐐨𐐩']);
+    expect(extractQueryTokens("п'єса-кава")).toEqual(['кава', 'єса']);
+  });
   it('caps generated tokens at 120 to protect Firestore index limits', () => {
     const longText = Array.from(
       { length: 100 },

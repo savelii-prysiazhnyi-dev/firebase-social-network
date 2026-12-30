@@ -4,16 +4,18 @@ const MAX_PREFIX_LENGTH = 12;
 const MAX_QUERY_TERMS = 5;
 
 export function normalizeSearchText(input: string): string {
+  // Fold Latin accents only. Global mark removal merges Ukrainian ї/і and й/и.
   return input
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/(\p{Script=Latin})\p{M}+/gu, '$1')
+    .normalize('NFC');
 }
 
 function splitWords(input: string): string[] {
-  return normalizeSearchText(input)
-    .split(/[^a-z0-9]+/)
-    .filter(word => word.length >= MIN_TOKEN_LENGTH);
+  const words =
+    normalizeSearchText(input).match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}]*/gu) ?? [];
+  return words.filter(word => Array.from(word).length >= MIN_TOKEN_LENGTH);
 }
 
 /**
@@ -30,12 +32,13 @@ export function buildSearchTokens(title: string, text: string): string[] {
     }
     tokens.add(word);
 
-    const maxPrefix = Math.min(word.length - 1, MAX_PREFIX_LENGTH);
+    const chars = Array.from(word);
+    const maxPrefix = Math.min(chars.length - 1, MAX_PREFIX_LENGTH);
     for (let len = MIN_TOKEN_LENGTH; len <= maxPrefix; len += 1) {
       if (tokens.size >= MAX_SEARCH_TOKENS) {
         break;
       }
-      tokens.add(word.slice(0, len));
+      tokens.add(chars.slice(0, len).join(''));
     }
   }
 
@@ -48,7 +51,7 @@ export function buildSearchTokens(title: string, text: string): string[] {
  */
 export function extractQueryTokens(rawQuery: string): string[] {
   const unique = [...new Set(splitWords(rawQuery))].slice(0, MAX_QUERY_TERMS);
-  return unique.sort((a, b) => b.length - a.length);
+  return unique.sort((a, b) => Array.from(b).length - Array.from(a).length);
 }
 
 /**
