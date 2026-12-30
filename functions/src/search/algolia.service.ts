@@ -38,8 +38,8 @@ export class AlgoliaService {
     config: ConfigType<typeof algoliaConfig>,
   ) {
     this.indexName = config.indexName;
-    if (config.appId && config.adminApiKey) {
-      this.client = algoliasearch(config.appId, config.adminApiKey);
+    if (config.appId && config.apiKey) {
+      this.client = algoliasearch(config.appId, config.apiKey);
     } else {
       this.client = null;
     }
@@ -177,8 +177,18 @@ export class AlgoliaService {
   }
 
   private logFailure(operation: string, err: unknown): void {
-    this.logger.warn(
-      `Algolia ${operation} failed: ${err instanceof Error ? err.message : String(err)}`,
-    );
+    // Provider errors may include request metadata or credentials.
+    const status =
+      err &&
+      typeof err === 'object' &&
+      'status' in err &&
+      typeof err.status === 'number'
+        ? err.status
+        : undefined;
+    this.logger.warn({
+      message: 'Algolia operation failed',
+      operation,
+      status,
+    });
   }
 }

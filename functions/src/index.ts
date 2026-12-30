@@ -6,6 +6,7 @@ import {
   type NestExpressApplication,
 } from '@nestjs/platform-express';
 import express, { type Express } from 'express';
+import { defineSecret } from 'firebase-functions/params';
 import { onRequest } from 'firebase-functions/v2/https';
 import { AppModule } from './app.module.js';
 import { configureApp } from './app.setup.js';
@@ -50,9 +51,14 @@ function ensureInitialized(): Promise<void> {
   return initPromise;
 }
 
+// The nonsecret app ID is available during Firebase deployment discovery.
+const searchSecrets = process.env.ALGOLIA_APP_ID?.trim()
+  ? [defineSecret('ALGOLIA_API_KEY')]
+  : [];
 export const api = onRequest(
   {
     region: 'europe-west1',
+    secrets: searchSecrets,
     maxInstances: 2,
     memory: '256MiB',
     timeoutSeconds: 30,
@@ -78,6 +84,7 @@ function backgroundContext() {
 export const processAccountDeletion = onTaskDispatched(
   {
     region,
+    secrets: searchSecrets,
     timeoutSeconds: 300,
     memory: '256MiB',
     maxInstances: 2,

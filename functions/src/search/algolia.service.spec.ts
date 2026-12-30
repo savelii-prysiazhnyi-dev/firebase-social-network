@@ -26,7 +26,7 @@ describe('AlgoliaService', () => {
   it('disables itself cleanly when credentials are missing', async () => {
     const service = new AlgoliaService({
       appId: undefined,
-      adminApiKey: undefined,
+      apiKey: undefined,
       indexName: 'chirp_posts',
     });
 
@@ -50,7 +50,7 @@ describe('AlgoliaService', () => {
   it('indexes, searches with pagination cursors, and deletes posts when configured', async () => {
     const service = new AlgoliaService({
       appId: 'APP_ID',
-      adminApiKey: 'ADMIN_KEY',
+      apiKey: 'TEST_KEY',
       indexName: 'chirp_posts',
     });
 
@@ -96,7 +96,7 @@ describe('AlgoliaService', () => {
   it('rejects tampered cursors with BadRequestException and falls back to null on search errors', async () => {
     const service = new AlgoliaService({
       appId: 'APP_ID',
-      adminApiKey: 'ADMIN_KEY',
+      apiKey: 'TEST_KEY',
       indexName: 'chirp_posts',
     });
 

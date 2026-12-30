@@ -105,7 +105,6 @@ jobs:
         env:
           PROD_CORS_ORIGINS: ${{ vars.PROD_CORS_ORIGINS }}
           ALGOLIA_APP_ID: ${{ vars.ALGOLIA_APP_ID }}
-          ALGOLIA_ADMIN_API_KEY: ${{ secrets.ALGOLIA_ADMIN_API_KEY }}
           ALGOLIA_INDEX_NAME: ${{ vars.ALGOLIA_INDEX_NAME }}
         run: |
           if [ -z "$PROD_CORS_ORIGINS" ]; then
@@ -113,9 +112,8 @@ jobs:
             exit 1
           fi
           printf 'CORS_ORIGINS=%s\n' "$PROD_CORS_ORIGINS" > functions/.env.prod
-          if [ -n "$ALGOLIA_APP_ID" ] && [ -n "$ALGOLIA_ADMIN_API_KEY" ]; then
+          if [ -n "$ALGOLIA_APP_ID" ]; then
             printf 'ALGOLIA_APP_ID=%s\n' "$ALGOLIA_APP_ID" >> functions/.env.prod
-            printf 'ALGOLIA_ADMIN_API_KEY=%s\n' "$ALGOLIA_ADMIN_API_KEY" >> functions/.env.prod
             if [ -n "$ALGOLIA_INDEX_NAME" ]; then
               printf 'ALGOLIA_INDEX_NAME=%s\n' "$ALGOLIA_INDEX_NAME" >> functions/.env.prod
             fi

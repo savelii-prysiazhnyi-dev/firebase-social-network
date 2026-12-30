@@ -109,9 +109,13 @@ pnpm --dir client check
      CORS_ORIGINS=https://<project-id>.web.app,https://<project-id>.firebaseapp.com
      # Optional: enable Algolia full-text search (falls back to Firestore searchTokens when omitted)
      # ALGOLIA_APP_ID=<algolia-app-id>
-     # ALGOLIA_ADMIN_API_KEY=<algolia-admin-api-key>
+     # Runtime credentials are bound through Secret Manager.
      # ALGOLIA_INDEX_NAME=chirp_posts
      ```
+   **Before deploying with Algolia enabled**, configure a restricted key for the posts index in Secret Manager with `npx -y firebase-tools@latest functions:secrets:set ALGOLIA_API_KEY -P prod`. Verify search, save, partial update, delete, filtered deletion by author and task polling on a disposable index. Remove the old ordinary runtime admin key. Keep the GitHub admin secret only for manual reindexing.
+
+   A nonempty `ALGOLIA_APP_ID` during deployment enables secret binding for `api` and `processAccountDeletion`. Check the deployment identity and both runtime identities have the required access. Recovery only dispatches jobs. Missing runtime credentials fail startup for enabled consumers. For disabled installations omit the app ID. Use a local restricted key only in standalone development and a local secret override in the Functions emulator. Verify both bindings after rollout and rotate the former admin credential, updating the manual workflow secret. Roll back only to a compatible secret-bound revision.
+
 4. Build the frontend and deploy to `prod`:
    ```bash
    pnpm --dir client build

@@ -85,7 +85,6 @@ const envSchema = z
     FIREBASE_STORAGE_BUCKET: z.string().optional(),
     FIREBASE_DATABASE_URL: z.string().optional(),
     ALGOLIA_APP_ID: z.string().optional(),
-    ALGOLIA_ADMIN_API_KEY: z.string().optional(),
     ALGOLIA_INDEX_NAME: z.string().optional(),
   })
   .transform(data => {
@@ -112,7 +111,6 @@ const envSchema = z
           ? `https://${projectId}-default-rtdb.firebaseio.com`
           : fbConfig.databaseURL),
       ALGOLIA_APP_ID: data.ALGOLIA_APP_ID?.trim() || undefined,
-      ALGOLIA_ADMIN_API_KEY: data.ALGOLIA_ADMIN_API_KEY?.trim() || undefined,
       ALGOLIA_INDEX_NAME: data.ALGOLIA_INDEX_NAME?.trim() || 'chirp_posts',
     };
   })
