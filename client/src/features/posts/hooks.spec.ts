@@ -35,7 +35,7 @@ vi.mock('./api', () => ({
 }));
 
 function QueryProbe() {
-  useFeedPosts('hot', '  search ');
+  useFeedPosts('latest', '  search ');
   useMyPosts('alice');
   useUserPosts('alice');
   usePost('post-1');
@@ -51,6 +51,22 @@ function renderQueries() {
 describe('viewer-dependent post queries', () => {
   beforeEach(() => vi.clearAllMocks());
 
+  it('keeps Latest for whitespace-only searches', () => {
+    mocks.auth.mockReturnValue({ firebaseUser: null, isAuthLoading: false });
+    function Probe() {
+      useFeedPosts('latest', '  ');
+      return null;
+    }
+    renderToString(createElement(Probe));
+    expect(mocks.query.mock.calls[0][0].queryKey).toEqual([
+      'posts',
+      null,
+      'feed',
+      'latest',
+      '',
+      20,
+    ]);
+  });
   it('waits for auth restoration and enables the correct viewer queries', () => {
     mocks.auth.mockReturnValue({ firebaseUser: null, isAuthLoading: true });
     expect(renderQueries().map(query => query.enabled)).toEqual([

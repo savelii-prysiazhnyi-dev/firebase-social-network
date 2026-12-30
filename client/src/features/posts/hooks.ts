@@ -77,13 +77,14 @@ function usePostList(options: {
 export function useFeedPosts(sort: FeedSort, query = '', limit = 20) {
   const { key, enabled, user } = usePostViewer();
   const normalizedQuery = query.trim();
+  const order = normalizedQuery ? 'hot' : sort;
   return usePostList({
-    queryKey: [...key, 'feed', sort, normalizedQuery, limit],
+    queryKey: [...key, 'feed', order, normalizedQuery, limit],
     enabled,
     queryFn: async ({ pageParam, signal }) =>
       listPosts(
         {
-          sort,
+          sort: order,
           limit,
           cursor: pageParam ?? undefined,
           q: normalizedQuery || undefined,

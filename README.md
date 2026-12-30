@@ -153,3 +153,7 @@ Loaded lists keep their order through reactions and comment changes. Refresh or 
 ## Reaction notifications
 
 Each actor has one reaction notification per recipient and post. Switching type updates the existing item. Removing a reaction preserves history. A read item can alert again 24 hours after its last alert. Older auto-ID entries remain historical. The RTDB badge increments only after a new unread transition commits. If cross-store delivery fails, recount unread entries under `users/{uid}/notifications` and repair `notifications/{uid}/unreadCount` during a quiet period.
+
+## Search ordering
+
+Search hides the feed sort switch and restores the previous selection when cleared. Algolia ranks by relevance with score and date as custom ranking criteria. The client requests hot order for Firestore fallback. Direct Firestore search callers can also request latest.

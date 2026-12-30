@@ -36,10 +36,11 @@ export function FeedPage() {
   const state = location.state as FeedLocationState | null;
   const focusToken = state?.focusComposer;
 
-  const feedQuery = useFeedPosts(sort, query);
+  const effectiveSort = query ? 'hot' : sort;
+  const feedQuery = useFeedPosts(effectiveSort, query);
   const { hasNewPosts, acknowledge } = useNewPostsSignal(
     firebaseUser?.uid ?? null,
-    `${sort}:${query}`,
+    `${effectiveSort}:${query}`,
   );
   const posts = visiblePosts(feedQuery.data?.pages);
 
@@ -93,12 +94,14 @@ export function FeedPage() {
           >
             <Icon name="refreshCw" size={16} />
           </Button>
-          <SegmentedControl
-            ariaLabel="Sort posts"
-            options={SORT_OPTIONS}
-            value={sort}
-            onChange={setSort}
-          />
+          {!query && (
+            <SegmentedControl
+              ariaLabel="Sort posts"
+              options={SORT_OPTIONS}
+              value={sort}
+              onChange={setSort}
+            />
+          )}
         </div>
       </div>
 
