@@ -1,21 +1,13 @@
-import {
-  type InfiniteData,
-  useMutation,
-  useQueryClient,
-} from '@tanstack/react-query';
-import { POSTS_QUERY_KEY, viewerPostsKey } from '../posts/hooks';
-import type {
-  PaginatedPostsResponse,
-  Post,
-  PostReactionType,
-} from '../posts/types';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { mutationAuthConfig } from '../../lib/api';
+import { getPost } from '../posts/api';
+import { beginPostWrite, patchPosts } from '../posts/cache';
+import type { Post, PostReactionType } from '../posts/types';
 import { removePostReaction, setPostReaction } from './api';
 import {
   applyOptimisticReaction,
   resolveNextReaction,
 } from './lib/optimistic-reaction';
-
-const REACTIONS_MUTATION_KEY = ['reactions'] as const;
 
 interface ToggleReactionVars {
   post: Post;
@@ -23,139 +15,40 @@ interface ToggleReactionVars {
   viewerUid: string;
 }
 
-interface RollbackContext {
-  viewerKey: ReturnType<typeof viewerPostsKey>;
-  postId: string;
-  previousState: Pick<
-    Post,
-    'myReaction' | 'likesCount' | 'dislikesCount' | 'hotScore'
-  >;
-}
-
-function isInfinitePostsData(
-  data: unknown,
-): data is InfiniteData<PaginatedPostsResponse> {
-  return (
-    typeof data === 'object' &&
-    data !== null &&
-    'pages' in data &&
-    Array.isArray((data as InfiniteData<PaginatedPostsResponse>).pages)
-  );
-}
-
-function isSinglePost(data: unknown): data is Post {
-  return (
-    typeof data === 'object' &&
-    data !== null &&
-    'id' in data &&
-    'likesCount' in data &&
-    'dislikesCount' in data
-  );
-}
-
-function updateCachedPosts(
-  data: unknown,
-  postId: string,
-  updater: (post: Post) => Post,
-): unknown {
-  if (isInfinitePostsData(data)) {
-    return {
-      ...data,
-      pages: data.pages.map(page => ({
-        ...page,
-        items: page.items.map(item =>
-          item.id === postId ? updater(item) : item,
-        ),
-      })),
-    };
-  }
-  if (isSinglePost(data) && data.id === postId) {
-    return updater(data);
-  }
-  return data;
+function reactionFields({
+  likesCount,
+  dislikesCount,
+  myReaction,
+  hotScore,
+}: Pick<Post, 'likesCount' | 'dislikesCount' | 'myReaction' | 'hotScore'>) {
+  return { likesCount, dislikesCount, myReaction, hotScore };
 }
 
 export function useTogglePostReaction() {
-  const queryClient = useQueryClient();
-
+  const client = useQueryClient();
   return useMutation({
-    mutationKey: REACTIONS_MUTATION_KEY,
+    mutationKey: ['reactions'],
     mutationFn: async ({ post, clicked, viewerUid }: ToggleReactionVars) => {
       const next = resolveNextReaction(post.myReaction, clicked);
-      if (next === null) {
-        await removePostReaction(post.id, viewerUid);
-        return {
-          postId: post.id,
-          nextReaction: null as PostReactionType | null,
-        };
-      }
-      const server = await setPostReaction(post.id, next, viewerUid);
-      return {
-        postId: post.id,
-        nextReaction: server.myReaction,
-        likesCount: server.likesCount,
-        dislikesCount: server.dislikesCount,
-        hotScore: server.hotScore,
-      };
+      if (next) return setPostReaction(post.id, next, viewerUid);
+      const result = await removePostReaction(post.id, viewerUid);
+      // Older deployments return an empty 204.
+      return result || getPost(post.id, await mutationAuthConfig(viewerUid));
     },
-    onMutate: async ({
-      post,
-      clicked,
-      viewerUid,
-    }): Promise<RollbackContext> => {
-      const viewerKey = viewerPostsKey(viewerUid);
-      await queryClient.cancelQueries({ queryKey: viewerKey });
-
-      const previousState: RollbackContext['previousState'] = {
-        myReaction: post.myReaction,
-        likesCount: post.likesCount,
-        dislikesCount: post.dislikesCount,
-        hotScore: post.hotScore,
-      };
-
-      const nextReaction = resolveNextReaction(post.myReaction, clicked);
-      queryClient.setQueriesData({ queryKey: viewerKey }, data =>
-        updateCachedPosts(data, post.id, item =>
-          applyOptimisticReaction(item, nextReaction),
-        ),
+    onMutate: ({ post, clicked, viewerUid }) => {
+      const release = beginPostWrite(viewerUid, post.id);
+      const optimistic = applyOptimisticReaction(
+        post,
+        resolveNextReaction(post.myReaction, clicked),
       );
-
-      return { viewerKey, postId: post.id, previousState };
+      patchPosts(client, viewerUid, post.id, reactionFields(optimistic));
+      return { release };
     },
-    onError: (_err, _vars, context) => {
-      if (!context) return;
-      queryClient.setQueriesData({ queryKey: context.viewerKey }, data =>
-        updateCachedPosts(data, context.postId, item => ({
-          ...item,
-          ...context.previousState,
-        })),
-      );
+    onError: (_error, { post, viewerUid }, context) => {
+      if (context) patchPosts(client, viewerUid, post.id, reactionFields(post));
     },
-    onSuccess: (result, _vars, context) => {
-      if (!context) return;
-      if (
-        result.likesCount !== undefined &&
-        result.dislikesCount !== undefined &&
-        result.hotScore !== undefined
-      ) {
-        const { likesCount, dislikesCount, hotScore, nextReaction } = result;
-        queryClient.setQueriesData({ queryKey: context.viewerKey }, data =>
-          updateCachedPosts(data, result.postId, item => ({
-            ...item,
-            myReaction: nextReaction,
-            likesCount,
-            dislikesCount,
-            hotScore,
-          })),
-        );
-      }
-    },
-    onSettled: () => {
-      if (
-        queryClient.isMutating({ mutationKey: REACTIONS_MUTATION_KEY }) <= 1
-      ) {
-        void queryClient.invalidateQueries({ queryKey: POSTS_QUERY_KEY });
-      }
-    },
+    onSuccess: (result, { post, viewerUid }) =>
+      patchPosts(client, viewerUid, post.id, reactionFields(result)),
+    onSettled: (_data, _error, _vars, context) => context?.release(),
   });
 }

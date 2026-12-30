@@ -1,28 +1,15 @@
+import { visiblePosts } from '../cache';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '../../../components/ui/Button';
 import { Icon } from '../../../components/ui/Icon';
 import { useAuth } from '../../auth/hooks';
 import { PostList } from '../components/PostList';
 import { useMyPosts } from '../hooks';
-import type { Post } from '../types';
-
-function dedupeById(items: Post[]): Post[] {
-  const seen = new Set<string>();
-  return items.filter(item => {
-    if (seen.has(item.id)) return false;
-    seen.add(item.id);
-    return true;
-  });
-}
-
 export function MyPostsPage() {
   const navigate = useNavigate();
   const { firebaseUser } = useAuth();
   const myPostsQuery = useMyPosts(firebaseUser?.uid);
-  const posts = dedupeById(
-    myPostsQuery.data?.pages.flatMap(page => page.items) ?? [],
-  );
-
+  const posts = visiblePosts(myPostsQuery.data?.pages);
   const handleCompose = () => {
     void navigate('/', { state: { focusComposer: Date.now() } });
   };
@@ -42,14 +29,28 @@ export function MyPostsPage() {
       </div>
 
       <section aria-label="Your posts">
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={myPostsQuery.isFetching}
+          onClick={() => void myPostsQuery.refresh()}
+        >
+          Refresh
+        </Button>
         <PostList
           posts={posts}
           isPending={myPostsQuery.isPending}
           isError={myPostsQuery.isError}
           hasNextPage={Boolean(myPostsQuery.hasNextPage)}
-          isFetchingNextPage={myPostsQuery.isFetchingNextPage}
-          onLoadMore={() => void myPostsQuery.fetchNextPage()}
-          onRetry={() => void myPostsQuery.refetch()}
+          isFetchingNextPage={myPostsQuery.isFetching}
+          onLoadMore={() =>
+            void myPostsQuery.fetchNextPage({ cancelRefetch: false })
+          }
+          onRetry={() =>
+            myPostsQuery.isFetchNextPageError
+              ? void myPostsQuery.fetchNextPage({ cancelRefetch: false })
+              : void myPostsQuery.refresh()
+          }
           emptyTitle="You haven't posted yet"
           emptyDescription="Share an update, thought, or photo to see it here."
           emptyAction={

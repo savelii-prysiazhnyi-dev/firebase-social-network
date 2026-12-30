@@ -3,6 +3,7 @@ import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import type { InternalAxiosRequestConfig } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createComment, updateComment, deleteComment } from '../comments/api';
 import { apiClient } from '../../lib/api';
 import { removePostReaction, setPostReaction } from '../reactions/api';
 import { createPost, deletePost, updatePost } from './api';
@@ -23,6 +24,15 @@ vi.mock('../../lib/firebase', () => firebase);
 vi.mock('../auth/hooks', () => ({ useAuth: vi.fn() }));
 
 const operations = [
+  {
+    name: 'comment',
+    run: () => createComment('post-1', { text: 'text' }, 'alice'),
+  },
+  {
+    name: 'edit comment',
+    run: () => updateComment('post-1', 'id', { text: 'edit' }, 'alice'),
+  },
+  { name: 'delete comment', run: () => deleteComment('post-1', 'id', 'alice') },
   {
     name: 'create',
     run: () => createPost({ title: 'Title', text: 'Text' }, 'alice'),

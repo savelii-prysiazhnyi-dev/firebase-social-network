@@ -63,9 +63,11 @@ export function CommentItem({
   };
 
   const handleSaveEdit = async (values: CommentFormValues) => {
+    if (!firebaseUser || !requireVerifiedAuth()) return;
     setEditError(null);
     try {
       await updateComment.mutateAsync({
+        viewerUid: firebaseUser.uid,
         commentId: comment.id,
         input: { text: values.text },
       });
@@ -80,9 +82,13 @@ export function CommentItem({
   };
 
   const handleConfirmDelete = async () => {
+    if (!firebaseUser || !requireVerifiedAuth()) return;
     setDeleteError(null);
     try {
-      await deleteComment.mutateAsync(comment.id);
+      await deleteComment.mutateAsync({
+        input: comment.id,
+        viewerUid: firebaseUser.uid,
+      });
       setDeleteOpen(false);
     } catch (err) {
       setDeleteError(

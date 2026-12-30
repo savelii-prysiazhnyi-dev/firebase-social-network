@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('../auth/hooks', () => ({ useAuth: mocks.auth }));
 vi.mock('@tanstack/react-query', () => ({
+  useQueryClient: vi.fn(),
   useInfiniteQuery: mocks.query,
   useQuery: mocks.query,
 }));

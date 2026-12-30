@@ -4,6 +4,8 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
+import type { QueryFunctionContext } from '@tanstack/react-query';
+import type { PaginatedPostsResponse } from './types';
 import type { User } from 'firebase/auth';
 import { useAuth } from '../auth/hooks';
 import {
@@ -17,11 +19,13 @@ import {
 } from './api';
 import type { CreatePostInput, FeedSort, UpdatePostInput } from './types';
 
-export const POSTS_QUERY_KEY = ['posts'] as const;
-
-export function viewerPostsKey(uid: string | null) {
-  return [...POSTS_QUERY_KEY, uid] as const;
-}
+import { viewerPostsKey, patchPosts, nextCursor } from './cache';
+export { viewerPostsKey, POSTS_QUERY_KEY } from './cache';
+const retainedList = {
+  staleTime: Infinity,
+  refetchOnWindowFocus: false,
+  refetchOnReconnect: false,
+};
 
 function usePostViewer() {
   const { firebaseUser, isAuthLoading } = useAuth();
@@ -43,10 +47,37 @@ async function viewerRequest(user: User | null, signal: AbortSignal) {
   };
 }
 
+function usePostList(options: {
+  queryKey: readonly unknown[];
+  enabled: boolean;
+  queryFn: (
+    ctx: QueryFunctionContext<readonly unknown[], string | null>,
+  ) => Promise<PaginatedPostsResponse>;
+  initialPageParam: string | null;
+  getNextPageParam: typeof nextCursor;
+}) {
+  const client = useQueryClient();
+  const result = useInfiniteQuery({ ...retainedList, ...options });
+  async function refresh() {
+    if (
+      !options.enabled ||
+      client.isFetching({ queryKey: options.queryKey, exact: true })
+    )
+      return false;
+    try {
+      await client.fetchInfiniteQuery({ ...options, pages: 1, staleTime: 0 });
+      return true;
+    } catch {
+      // The query retains its previous pages and exposes the error to PostList.
+      return false;
+    }
+  }
+  return { ...result, refresh };
+}
 export function useFeedPosts(sort: FeedSort, query = '', limit = 20) {
   const { key, enabled, user } = usePostViewer();
   const normalizedQuery = query.trim();
-  return useInfiniteQuery({
+  return usePostList({
     queryKey: [...key, 'feed', sort, normalizedQuery, limit],
     enabled,
     queryFn: async ({ pageParam, signal }) =>
@@ -60,13 +91,13 @@ export function useFeedPosts(sort: FeedSort, query = '', limit = 20) {
         await viewerRequest(user, signal),
       ),
     initialPageParam: null as string | null,
-    getNextPageParam: lastPage => lastPage.nextCursor,
+    getNextPageParam: nextCursor,
   });
 }
 
 export function useMyPosts(uid: string | undefined, limit = 20) {
   const { key, enabled, user } = usePostViewer();
-  return useInfiniteQuery({
+  return usePostList({
     queryKey: [...key, 'me', uid, limit],
     queryFn: async ({ pageParam, signal }) =>
       listMyPosts(
@@ -74,14 +105,14 @@ export function useMyPosts(uid: string | undefined, limit = 20) {
         await viewerRequest(user, signal),
       ),
     initialPageParam: null as string | null,
-    getNextPageParam: lastPage => lastPage.nextCursor,
+    getNextPageParam: nextCursor,
     enabled: enabled && Boolean(uid) && key[1] === uid,
   });
 }
 
 export function useUserPosts(uid: string | undefined, limit = 20) {
   const { key, enabled, user } = usePostViewer();
-  return useInfiniteQuery({
+  return usePostList({
     queryKey: [...key, 'user', uid, limit],
     queryFn: async ({ pageParam, signal }) =>
       listUserPosts(
@@ -90,7 +121,7 @@ export function useUserPosts(uid: string | undefined, limit = 20) {
         await viewerRequest(user, signal),
       ),
     initialPageParam: null as string | null,
-    getNextPageParam: lastPage => lastPage.nextCursor,
+    getNextPageParam: nextCursor,
     enabled: enabled && Boolean(uid),
   });
 }
@@ -120,7 +151,6 @@ export function useCreatePost() {
         [...viewerPostsKey(viewerUid), 'detail', created.id],
         created,
       );
-      void queryClient.invalidateQueries({ queryKey: POSTS_QUERY_KEY });
     },
   });
 }
@@ -138,11 +168,13 @@ export function useUpdatePost() {
       viewerUid: string;
     }) => updatePost(postId, input, viewerUid),
     onSuccess: (updated, { viewerUid }) => {
-      queryClient.setQueryData(
-        [...viewerPostsKey(viewerUid), 'detail', updated.id],
-        updated,
-      );
-      void queryClient.invalidateQueries({ queryKey: POSTS_QUERY_KEY });
+      patchPosts(queryClient, viewerUid, updated.id, {
+        title: updated.title,
+        text: updated.text,
+        photoURL: updated.photoURL,
+        photoStoragePath: updated.photoStoragePath,
+        updatedAt: updated.updatedAt,
+      });
     },
   });
 }
@@ -157,13 +189,7 @@ export function useDeletePost() {
       postId: string;
       viewerUid: string;
     }) => deletePost(postId, viewerUid),
-    onSuccess: (_data, { postId }) => {
-      queryClient.removeQueries({
-        queryKey: POSTS_QUERY_KEY,
-        predicate: ({ queryKey }) =>
-          queryKey[2] === 'detail' && queryKey[3] === postId,
-      });
-      void queryClient.invalidateQueries({ queryKey: POSTS_QUERY_KEY });
-    },
+    onSuccess: (_data, { postId, viewerUid }) =>
+      patchPosts(queryClient, viewerUid, postId, null),
   });
 }

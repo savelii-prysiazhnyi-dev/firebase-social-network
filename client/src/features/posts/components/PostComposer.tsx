@@ -22,10 +22,11 @@ import {
 import { type PostFormValues, postFormSchema } from '../schemas';
 
 interface PostComposerProps {
+  onCreated?: () => void;
   titleInputRef?: RefObject<HTMLInputElement | null>;
 }
 
-export function PostComposer({ titleInputRef }: PostComposerProps) {
+export function PostComposer({ onCreated, titleInputRef }: PostComposerProps) {
   const { firebaseUser, profile, isVerified, requireVerifiedAuth } = useAuth();
   const createPost = useCreatePost();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -111,6 +112,7 @@ export function PostComposer({ titleInputRef }: PostComposerProps) {
         },
       });
 
+      onCreated?.();
       form.reset();
       clearPhoto();
     } catch (err) {

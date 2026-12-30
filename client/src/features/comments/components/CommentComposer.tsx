@@ -51,13 +51,20 @@ export function CommentComposer({
   const textRegister = form.register('text');
 
   const onSubmit = async (values: CommentFormValues) => {
-    if (!requireVerifiedAuth('Sign in to join the conversation')) return;
+    if (
+      !requireVerifiedAuth('Sign in to join the conversation') ||
+      !firebaseUser
+    )
+      return;
     setSubmitError(null);
     try {
       stopTyping();
       await createComment.mutateAsync({
-        text: values.text,
-        parentCommentId,
+        viewerUid: firebaseUser.uid,
+        input: {
+          text: values.text,
+          parentCommentId,
+        },
       });
       form.reset();
       onSuccess?.();

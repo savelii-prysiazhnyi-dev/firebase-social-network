@@ -147,3 +147,5 @@ After reauthentication within five minutes, `DELETE /api/users/me` returns **202
 ## Post interaction responses
 
 Reaction PUT and DELETE return HTTP 200 with `postId`, `myReaction`, `likesCount`, `dislikesCount` and `hotScore`. Removing an absent reaction returns the current counters. Comment creation returns HTTP 201 with a comment and `postStats` containing `commentsCount` and `hotScore`. Comment deletion returns HTTP 200 with `postId` and both stats. Counts come from the committed Firestore transactions. Ranking updates to Algolia are best effort, including removals during account cleanup. Use the manual reindex workflow to repair historical score drift.
+
+Loaded lists keep their order through reactions and comment changes. Refresh or use the new-post banner to replace a list with its latest first page. Load more follows the original server cursor and suppresses duplicates. A post promoted above the cursor may appear only after refresh. Changing viewers, reloading or losing an inactive cache can start a fresh list.

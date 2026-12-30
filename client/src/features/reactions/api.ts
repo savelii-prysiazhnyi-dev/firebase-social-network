@@ -25,9 +25,10 @@ export async function setPostReaction(
 export async function removePostReaction(
   postId: string,
   viewerUid: string,
-): Promise<void> {
-  await apiClient.delete(
+): Promise<ReactionMutationResponse | undefined> {
+  const { data } = await apiClient.delete<ReactionMutationResponse | undefined>(
     `/posts/${encodeURIComponent(postId)}/reaction`,
     await mutationAuthConfig(viewerUid),
   );
+  return data;
 }

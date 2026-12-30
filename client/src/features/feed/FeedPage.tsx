@@ -1,5 +1,6 @@
+import { visiblePosts } from '../posts/cache';
 import { Alert } from '../../components/ui/Alert';
-import { useQueryClient } from '@tanstack/react-query';
+
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
@@ -8,7 +9,7 @@ import { SegmentedControl } from '../../components/ui/SegmentedControl';
 import { useAuth } from '../auth/hooks';
 import { PostComposer } from '../posts/components/PostComposer';
 import { PostList } from '../posts/components/PostList';
-import { POSTS_QUERY_KEY, useFeedPosts } from '../posts/hooks';
+import { useFeedPosts } from '../posts/hooks';
 import type { FeedSort } from '../posts/types';
 import { NewPostsBanner } from '../realtime/components/NewPostsBanner';
 import { useNewPostsSignal } from '../realtime/hooks';
@@ -25,8 +26,8 @@ interface FeedLocationState {
 }
 
 export function FeedPage() {
-  const queryClient = useQueryClient();
   const { firebaseUser } = useAuth();
+  const [ownPost, setOwnPost] = useState(false);
   const [sort, setSort] = useState<FeedSort>('hot');
   const titleInputRef = useRef<HTMLInputElement | null>(null);
   const location = useLocation();
@@ -40,13 +41,7 @@ export function FeedPage() {
     firebaseUser?.uid ?? null,
     `${sort}:${query}`,
   );
-  const rawPosts = feedQuery.data?.pages.flatMap(page => page.items) ?? [];
-  const seenPostIds = new Set<string>();
-  const posts = rawPosts.filter(post => {
-    if (seenPostIds.has(post.id)) return false;
-    seenPostIds.add(post.id);
-    return true;
-  });
+  const posts = visiblePosts(feedQuery.data?.pages);
 
   useEffect(() => {
     if (focusToken && titleInputRef.current) {
@@ -63,8 +58,12 @@ export function FeedPage() {
   };
 
   const handleRefreshNewPosts = () => {
-    acknowledge();
-    void queryClient.invalidateQueries({ queryKey: POSTS_QUERY_KEY });
+    void feedQuery.refresh().then(success => {
+      if (success) {
+        acknowledge();
+        setOwnPost(false);
+      }
+    });
   };
 
   return (
@@ -84,12 +83,23 @@ export function FeedPage() {
         <h1 className="text-lg font-semibold">
           {query ? 'Search results' : 'Feed'}
         </h1>
-        <SegmentedControl
-          ariaLabel="Sort posts"
-          options={SORT_OPTIONS}
-          value={sort}
-          onChange={setSort}
-        />
+        <div className="flex items-center gap-1">
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-label="Refresh posts"
+            disabled={feedQuery.isFetching}
+            onClick={handleRefreshNewPosts}
+          >
+            <Icon name="refreshCw" size={16} />
+          </Button>
+          <SegmentedControl
+            ariaLabel="Sort posts"
+            options={SORT_OPTIONS}
+            value={sort}
+            onChange={setSort}
+          />
+        </div>
       </div>
 
       {query ? (
@@ -110,10 +120,13 @@ export function FeedPage() {
           </Button>
         </div>
       ) : (
-        <PostComposer titleInputRef={titleInputRef} />
+        <PostComposer
+          onCreated={() => setOwnPost(true)}
+          titleInputRef={titleInputRef}
+        />
       )}
 
-      {!query && hasNewPosts && (
+      {!query && (hasNewPosts || ownPost) && (
         <NewPostsBanner onRefresh={handleRefreshNewPosts} />
       )}
 
@@ -123,9 +136,15 @@ export function FeedPage() {
           isPending={feedQuery.isPending}
           isError={feedQuery.isError}
           hasNextPage={Boolean(feedQuery.hasNextPage)}
-          isFetchingNextPage={feedQuery.isFetchingNextPage}
-          onLoadMore={() => void feedQuery.fetchNextPage()}
-          onRetry={() => void feedQuery.refetch()}
+          isFetchingNextPage={feedQuery.isFetching}
+          onLoadMore={() =>
+            void feedQuery.fetchNextPage({ cancelRefetch: false })
+          }
+          onRetry={() =>
+            feedQuery.isFetchNextPageError
+              ? void feedQuery.fetchNextPage({ cancelRefetch: false })
+              : void feedQuery.refresh()
+          }
           emptyTitle={query ? 'No matching posts' : 'No posts yet'}
           emptyDescription={
             query

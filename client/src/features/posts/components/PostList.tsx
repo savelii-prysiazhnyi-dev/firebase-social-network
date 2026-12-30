@@ -44,21 +44,16 @@ export function PostList({
     );
   }
 
-  if (isError) {
-    return (
-      <Alert
-        variant="error"
-        className="flex items-center justify-between gap-3"
-      >
-        <span>Could not load posts. Check your connection and try again.</span>
-        <Button size="sm" variant="secondary" onClick={onRetry}>
-          Retry
-        </Button>
-      </Alert>
-    );
-  }
-
-  if (posts.length === 0) {
+  const failure = isError && (
+    <Alert variant="error" className="flex items-center justify-between gap-3">
+      <span>Could not load posts. Check your connection and try again.</span>
+      <Button size="sm" variant="secondary" onClick={onRetry}>
+        Retry
+      </Button>
+    </Alert>
+  );
+  if (isError && !posts.length) return failure;
+  if (posts.length === 0 && !hasNextPage) {
     return (
       <div className="surface">
         <EmptyState
@@ -84,7 +79,13 @@ export function PostList({
         ))}
       </div>
 
-      {hasNextPage && (
+      {failure}
+      {!posts.length && hasNextPage && (
+        <p className="text-center text-sm text-text-muted">
+          More results may be available.
+        </p>
+      )}
+      {hasNextPage && !isError && (
         <div className="mt-5 flex justify-center">
           <Button
             variant="secondary"

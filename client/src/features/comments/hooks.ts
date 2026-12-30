@@ -3,7 +3,9 @@ import {
   useMutation,
   useQueryClient,
 } from '@tanstack/react-query';
-import { POSTS_QUERY_KEY } from '../posts/hooks';
+import { beginPostWrite, patchPosts } from '../posts/cache';
+import { mutationAuthConfig } from '../../lib/api';
+import { getPost } from '../posts/api';
 import {
   createComment,
   deleteComment,
@@ -47,46 +49,65 @@ export function useCommentReplies(
   });
 }
 
-export function useCreateComment(postId: string) {
-  const queryClient = useQueryClient();
+function useCommentWrite<T>(
+  postId: string,
+  write: (
+    input: T,
+    uid: string,
+  ) => Promise<{ commentsCount: number; hotScore: number } | undefined>,
+) {
+  const client = useQueryClient();
   return useMutation({
-    mutationFn: (input: CreateCommentInput) => createComment(postId, input),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({
-        queryKey: commentsQueryKey(postId),
-      });
-      void queryClient.invalidateQueries({ queryKey: POSTS_QUERY_KEY });
+    mutationFn: async ({
+      input,
+      viewerUid,
+    }: {
+      input: T;
+      viewerUid: string;
+    }) => {
+      const release = beginPostWrite(viewerUid, postId);
+      try {
+        const result = await write(input, viewerUid);
+        void client.invalidateQueries({ queryKey: commentsQueryKey(postId) });
+        const { commentsCount, hotScore } =
+          result ||
+          (await getPost(postId, await mutationAuthConfig(viewerUid)));
+        patchPosts(client, viewerUid, postId, { commentsCount, hotScore });
+      } finally {
+        release();
+      }
     },
   });
 }
 
+export function useCreateComment(postId: string) {
+  return useCommentWrite<CreateCommentInput>(
+    postId,
+    async (input, uid) => (await createComment(postId, input, uid)).postStats,
+  );
+}
+
+export function useDeleteComment(postId: string) {
+  return useCommentWrite<string>(postId, (id, uid) =>
+    deleteComment(postId, id, uid),
+  );
+}
 export function useUpdateComment(postId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({
       commentId,
+      viewerUid,
       input,
     }: {
       commentId: string;
+      viewerUid: string;
       input: UpdateCommentInput;
-    }) => updateComment(postId, commentId, input),
+    }) => updateComment(postId, commentId, input, viewerUid),
     onSuccess: () => {
       void queryClient.invalidateQueries({
         queryKey: commentsQueryKey(postId),
       });
-    },
-  });
-}
-
-export function useDeleteComment(postId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (commentId: string) => deleteComment(postId, commentId),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({
-        queryKey: commentsQueryKey(postId),
-      });
-      void queryClient.invalidateQueries({ queryKey: POSTS_QUERY_KEY });
     },
   });
 }

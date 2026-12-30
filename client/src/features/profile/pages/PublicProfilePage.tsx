@@ -1,3 +1,4 @@
+import { visiblePosts } from '../../posts/cache';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Avatar } from '../../../components/ui/Avatar';
 import { Button } from '../../../components/ui/Button';
@@ -61,13 +62,7 @@ export function PublicProfilePage() {
     year: 'numeric',
   });
   const name = user.displayName || 'Chirp user';
-  const rawPosts = postsQuery.data?.pages.flatMap(page => page.items) ?? [];
-  const seenPostIds = new Set<string>();
-  const posts = rawPosts.filter(post => {
-    if (seenPostIds.has(post.id)) return false;
-    seenPostIds.add(post.id);
-    return true;
-  });
+  const posts = visiblePosts(postsQuery.data?.pages);
 
   return (
     <div className="space-y-6">
@@ -124,14 +119,28 @@ export function PublicProfilePage() {
         >
           Posts
         </h2>
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={postsQuery.isFetching}
+          onClick={() => void postsQuery.refresh()}
+        >
+          Refresh
+        </Button>
         <PostList
           posts={posts}
           isPending={postsQuery.isPending}
           isError={postsQuery.isError}
           hasNextPage={Boolean(postsQuery.hasNextPage)}
-          isFetchingNextPage={postsQuery.isFetchingNextPage}
-          onLoadMore={() => void postsQuery.fetchNextPage()}
-          onRetry={() => void postsQuery.refetch()}
+          isFetchingNextPage={postsQuery.isFetching}
+          onLoadMore={() =>
+            void postsQuery.fetchNextPage({ cancelRefetch: false })
+          }
+          onRetry={() =>
+            postsQuery.isFetchNextPageError
+              ? void postsQuery.fetchNextPage({ cancelRefetch: false })
+              : void postsQuery.refresh()
+          }
           emptyTitle="No posts yet"
           emptyDescription={
             isOwner
