@@ -8,6 +8,7 @@ import express, {
 } from 'express';
 import helmet from 'helmet';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter.js';
+import { proxyDiagnosticsMiddleware } from './common/middleware/proxy-diagnostics.middleware.js';
 import { requestIdMiddleware } from './common/middleware/request-id.middleware.js';
 import { appConfig } from './config/index.js';
 
@@ -18,6 +19,7 @@ export function configureApp(app: NestExpressApplication): void {
 
   app.set('trust proxy', 1);
   app.use(requestIdMiddleware);
+  app.use(proxyDiagnosticsMiddleware);
   app.use((req: Request, res: Response, next: NextFunction) => {
     const contentLength = Number(req.headers['content-length']);
     if (Number.isFinite(contentLength) && contentLength > MAX_JSON_BODY_BYTES) {
