@@ -1,3 +1,4 @@
+import { viewerAvatar } from '../../auth/viewer-avatar';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { type ChangeEvent, useEffect, useRef, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
@@ -96,7 +97,7 @@ export function ProfileSection() {
     >
       <div className="mb-5 flex items-center gap-4">
         <Avatar
-          src={profile?.photoURL ?? firebaseUser?.photoURL}
+          src={viewerAvatar(profile, firebaseUser)}
           name={displayName}
           size="lg"
         />

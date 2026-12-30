@@ -1,3 +1,4 @@
+import { viewerAvatar } from '../../features/auth/viewer-avatar';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import {
   Link,
@@ -179,7 +180,7 @@ export function AppLayout({ children }: AppLayoutProps) {
                 className="rounded-full"
               >
                 <Avatar
-                  src={profile?.photoURL ?? firebaseUser.photoURL}
+                  src={viewerAvatar(profile, firebaseUser)}
                   name={displayName}
                   size="sm"
                 />

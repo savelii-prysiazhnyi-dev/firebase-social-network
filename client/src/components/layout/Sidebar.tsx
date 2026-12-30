@@ -1,3 +1,4 @@
+import { viewerAvatar } from '../../features/auth/viewer-avatar';
 import { useEffect, useRef, useState } from 'react';
 import {
   Link,
@@ -253,7 +254,7 @@ export function Sidebar({ onNewPostClick, unreadCount }: SidebarProps) {
             className="flex items-center gap-2.5 rounded-lg p-1.5 transition-colors hover:bg-bg-hover"
           >
             <Avatar
-              src={profile?.photoURL ?? firebaseUser.photoURL}
+              src={viewerAvatar(profile, firebaseUser)}
               name={displayName}
               size="sm"
             />

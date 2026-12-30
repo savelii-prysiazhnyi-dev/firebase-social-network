@@ -1,3 +1,4 @@
+import { viewerAvatar } from '../../auth/viewer-avatar';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
   type ChangeEvent,
@@ -142,7 +143,7 @@ export function PostComposer({ titleInputRef }: PostComposerProps) {
       >
         <div className="flex items-start gap-3">
           <Avatar
-            src={profile?.photoURL ?? firebaseUser.photoURL}
+            src={viewerAvatar(profile, firebaseUser)}
             name={displayName}
             size="sm"
             className="mt-1"

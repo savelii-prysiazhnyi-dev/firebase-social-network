@@ -1,3 +1,4 @@
+import { viewerAvatar } from '../../auth/viewer-avatar';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -89,7 +90,7 @@ export function CommentComposer({
     >
       <div className="flex items-start gap-2.5">
         <Avatar
-          src={profile?.photoURL ?? firebaseUser?.photoURL}
+          src={viewerAvatar(profile, firebaseUser)}
           name={displayName}
           size="sm"
           className="mt-1"

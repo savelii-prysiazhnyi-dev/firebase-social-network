@@ -1,3 +1,4 @@
+import { viewerAvatar } from '../viewer-avatar';
 import { type ChangeEvent, useRef } from 'react';
 import { type UseFormReturn, useWatch } from 'react-hook-form';
 import { Avatar } from '../../../components/ui/Avatar';
@@ -92,7 +93,7 @@ export function CompleteProfileStep({
     >
       <div className="flex items-center gap-4">
         <Avatar
-          src={profile?.photoURL ?? firebaseUser?.photoURL}
+          src={viewerAvatar(profile, firebaseUser)}
           name={profileName}
           size="lg"
         />
