@@ -8,7 +8,6 @@ import express, {
 } from 'express';
 import helmet from 'helmet';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter.js';
-import { proxyDiagnosticsMiddleware } from './common/middleware/proxy-diagnostics.middleware.js';
 import { requestIdMiddleware } from './common/middleware/request-id.middleware.js';
 import { appConfig } from './config/index.js';
 
@@ -17,9 +16,10 @@ const MAX_JSON_BODY_BYTES = 100 * 1024;
 export function configureApp(app: NestExpressApplication): void {
   const config = app.get<ConfigType<typeof appConfig>>(appConfig.KEY);
 
-  app.set('trust proxy', 1);
+  // Hosting forwards [client, proxy]. Direct function calls normally forward [client].
+  // This hop limit assumes trusted forwarding and cannot authenticate the shorter path.
+  app.set('trust proxy', 2);
   app.use(requestIdMiddleware);
-  app.use(proxyDiagnosticsMiddleware);
   app.use((req: Request, res: Response, next: NextFunction) => {
     const contentLength = Number(req.headers['content-length']);
     if (Number.isFinite(contentLength) && contentLength > MAX_JSON_BODY_BYTES) {

@@ -122,6 +122,10 @@ pnpm --dir client check
    pnpm --dir functions algolia:reindex
    ```
 
+## API rate limiting
+
+Express trusts up to two proxy hops for Firebase Hosting. The observed forwarded chains were `[client, proxy]` through Hosting and `[client]` through the direct function URL. The shorter path can accept an untrusted address if the upstream preserves caller-supplied forwarding entries. Treat IP limits as best effort and never use this address for authorization.
+
 ## Account deletion
 
 After reauthentication within five minutes, `DELETE /api/users/me` returns **202 Accepted** with `{"status":"accepted"}` when the deletion job is durable. The browser signs out. Pending accounts cannot submit other API mutations. Cleanup runs in bounded pages and may take time. The API and client retain their existing timeouts.
