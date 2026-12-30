@@ -4,6 +4,8 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
+import type { User } from 'firebase/auth';
+import { useAuth } from '../auth/hooks';
 import {
   createPost,
   deletePost,
@@ -17,64 +19,108 @@ import type { CreatePostInput, FeedSort, UpdatePostInput } from './types';
 
 export const POSTS_QUERY_KEY = ['posts'] as const;
 
+export function viewerPostsKey(uid: string | null) {
+  return [...POSTS_QUERY_KEY, uid] as const;
+}
+
+function usePostViewer() {
+  const { firebaseUser, isAuthLoading } = useAuth();
+  return {
+    key: viewerPostsKey(firebaseUser?.uid ?? null),
+    enabled: !isAuthLoading,
+    user: firebaseUser,
+  };
+}
+
+// Bind the request to the same viewer as the cache key, even if auth changes
+// while Axios is preparing the request.
+async function viewerRequest(user: User | null, signal: AbortSignal) {
+  return {
+    signal,
+    headers: {
+      Authorization: user ? `Bearer ${await user.getIdToken()}` : false,
+    },
+  };
+}
+
 export function useFeedPosts(sort: FeedSort, query = '', limit = 20) {
+  const { key, enabled, user } = usePostViewer();
   const normalizedQuery = query.trim();
   return useInfiniteQuery({
-    queryKey: ['posts', 'feed', sort, normalizedQuery, limit],
-    queryFn: ({ pageParam }) =>
-      listPosts({
-        sort,
-        limit,
-        cursor: pageParam ?? undefined,
-        q: normalizedQuery || undefined,
-      }),
+    queryKey: [...key, 'feed', sort, normalizedQuery, limit],
+    enabled,
+    queryFn: async ({ pageParam, signal }) =>
+      listPosts(
+        {
+          sort,
+          limit,
+          cursor: pageParam ?? undefined,
+          q: normalizedQuery || undefined,
+        },
+        await viewerRequest(user, signal),
+      ),
     initialPageParam: null as string | null,
     getNextPageParam: lastPage => lastPage.nextCursor,
   });
 }
 
 export function useMyPosts(uid: string | undefined, limit = 20) {
+  const { key, enabled, user } = usePostViewer();
   return useInfiniteQuery({
-    queryKey: ['posts', 'me', uid ?? 'anon', limit],
-    queryFn: ({ pageParam }) =>
-      listMyPosts({ limit, cursor: pageParam ?? undefined }),
+    queryKey: [...key, 'me', uid, limit],
+    queryFn: async ({ pageParam, signal }) =>
+      listMyPosts(
+        { limit, cursor: pageParam ?? undefined },
+        await viewerRequest(user, signal),
+      ),
     initialPageParam: null as string | null,
     getNextPageParam: lastPage => lastPage.nextCursor,
-    enabled: Boolean(uid),
+    enabled: enabled && Boolean(uid) && key[1] === uid,
   });
 }
 
 export function useUserPosts(uid: string | undefined, limit = 20) {
+  const { key, enabled, user } = usePostViewer();
   return useInfiniteQuery({
-    queryKey: ['posts', 'user', uid, limit],
-    queryFn: ({ pageParam }) =>
-      listUserPosts(uid!, { limit, cursor: pageParam ?? undefined }),
+    queryKey: [...key, 'user', uid, limit],
+    queryFn: async ({ pageParam, signal }) =>
+      listUserPosts(
+        uid!,
+        { limit, cursor: pageParam ?? undefined },
+        await viewerRequest(user, signal),
+      ),
     initialPageParam: null as string | null,
     getNextPageParam: lastPage => lastPage.nextCursor,
-    enabled: Boolean(uid),
+    enabled: enabled && Boolean(uid),
   });
 }
 
 export function usePost(postId: string | undefined) {
+  const { key, enabled, user } = usePostViewer();
   return useQuery({
-    queryKey: ['posts', 'detail', postId],
-    queryFn: () => getPost(postId!),
-    enabled: Boolean(postId),
+    queryKey: [...key, 'detail', postId],
+    queryFn: async ({ signal }) =>
+      getPost(postId!, await viewerRequest(user, signal)),
+    enabled: enabled && Boolean(postId),
   });
 }
 
 export function useCreatePost() {
+  const { key } = usePostViewer();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: CreatePostInput) => createPost(input),
-    onSuccess: created => {
-      queryClient.setQueryData(['posts', 'detail', created.id], created);
+    onMutate: () => key,
+    onSuccess: (created, _input, viewerKey) => {
+      if (viewerKey)
+        queryClient.setQueryData([...viewerKey, 'detail', created.id], created);
       void queryClient.invalidateQueries({ queryKey: POSTS_QUERY_KEY });
     },
   });
 }
 
 export function useUpdatePost() {
+  const { key } = usePostViewer();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({
@@ -84,8 +130,10 @@ export function useUpdatePost() {
       postId: string;
       input: UpdatePostInput;
     }) => updatePost(postId, input),
-    onSuccess: updated => {
-      queryClient.setQueryData(['posts', 'detail', updated.id], updated);
+    onMutate: () => key,
+    onSuccess: (updated, _input, viewerKey) => {
+      if (viewerKey)
+        queryClient.setQueryData([...viewerKey, 'detail', updated.id], updated);
       void queryClient.invalidateQueries({ queryKey: POSTS_QUERY_KEY });
     },
   });
@@ -96,7 +144,11 @@ export function useDeletePost() {
   return useMutation({
     mutationFn: (postId: string) => deletePost(postId),
     onSuccess: (_data, postId) => {
-      queryClient.removeQueries({ queryKey: ['posts', 'detail', postId] });
+      queryClient.removeQueries({
+        queryKey: POSTS_QUERY_KEY,
+        predicate: ({ queryKey }) =>
+          queryKey[2] === 'detail' && queryKey[3] === postId,
+      });
       void queryClient.invalidateQueries({ queryKey: POSTS_QUERY_KEY });
     },
   });

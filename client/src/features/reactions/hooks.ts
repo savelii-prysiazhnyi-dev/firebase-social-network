@@ -3,7 +3,8 @@ import {
   useMutation,
   useQueryClient,
 } from '@tanstack/react-query';
-import { POSTS_QUERY_KEY } from '../posts/hooks';
+import { useAuth } from '../auth/hooks';
+import { POSTS_QUERY_KEY, viewerPostsKey } from '../posts/hooks';
 import type {
   PaginatedPostsResponse,
   Post,
@@ -23,6 +24,7 @@ interface ToggleReactionVars {
 }
 
 interface RollbackContext {
+  viewerKey: ReturnType<typeof viewerPostsKey>;
   postId: string;
   previousState: Pick<
     Post,
@@ -75,6 +77,8 @@ function updateCachedPosts(
 
 export function useTogglePostReaction() {
   const queryClient = useQueryClient();
+  const { firebaseUser } = useAuth();
+  const viewerKey = viewerPostsKey(firebaseUser?.uid ?? null);
 
   return useMutation({
     mutationKey: REACTIONS_MUTATION_KEY,
@@ -97,7 +101,7 @@ export function useTogglePostReaction() {
       };
     },
     onMutate: async ({ post, clicked }): Promise<RollbackContext> => {
-      await queryClient.cancelQueries({ queryKey: POSTS_QUERY_KEY });
+      await queryClient.cancelQueries({ queryKey: viewerKey });
 
       const previousState: RollbackContext['previousState'] = {
         myReaction: post.myReaction,
@@ -107,31 +111,32 @@ export function useTogglePostReaction() {
       };
 
       const nextReaction = resolveNextReaction(post.myReaction, clicked);
-      queryClient.setQueriesData({ queryKey: POSTS_QUERY_KEY }, data =>
+      queryClient.setQueriesData({ queryKey: viewerKey }, data =>
         updateCachedPosts(data, post.id, item =>
           applyOptimisticReaction(item, nextReaction),
         ),
       );
 
-      return { postId: post.id, previousState };
+      return { viewerKey, postId: post.id, previousState };
     },
     onError: (_err, _vars, context) => {
       if (!context) return;
-      queryClient.setQueriesData({ queryKey: POSTS_QUERY_KEY }, data =>
+      queryClient.setQueriesData({ queryKey: context.viewerKey }, data =>
         updateCachedPosts(data, context.postId, item => ({
           ...item,
           ...context.previousState,
         })),
       );
     },
-    onSuccess: result => {
+    onSuccess: (result, _vars, context) => {
+      if (!context) return;
       if (
         result.likesCount !== undefined &&
         result.dislikesCount !== undefined &&
         result.hotScore !== undefined
       ) {
         const { likesCount, dislikesCount, hotScore, nextReaction } = result;
-        queryClient.setQueriesData({ queryKey: POSTS_QUERY_KEY }, data =>
+        queryClient.setQueriesData({ queryKey: context.viewerKey }, data =>
           updateCachedPosts(data, result.postId, item => ({
             ...item,
             myReaction: nextReaction,

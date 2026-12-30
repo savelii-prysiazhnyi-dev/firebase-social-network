@@ -1,3 +1,4 @@
+import type { AxiosRequestConfig } from 'axios';
 import { apiClient } from '../../lib/api';
 import type {
   CreatePostInput,
@@ -7,23 +8,31 @@ import type {
   UpdatePostInput,
 } from './types';
 
-export async function listPosts(params: {
-  sort?: FeedSort;
-  limit?: number;
-  cursor?: string;
-  q?: string;
-}): Promise<PaginatedPostsResponse> {
+export async function listPosts(
+  params: {
+    sort?: FeedSort;
+    limit?: number;
+    cursor?: string;
+    q?: string;
+  },
+  config?: AxiosRequestConfig,
+): Promise<PaginatedPostsResponse> {
   const { data } = await apiClient.get<PaginatedPostsResponse>('/posts', {
+    ...config,
     params,
   });
   return data;
 }
 
-export async function listMyPosts(params: {
-  limit?: number;
-  cursor?: string;
-}): Promise<PaginatedPostsResponse> {
+export async function listMyPosts(
+  params: {
+    limit?: number;
+    cursor?: string;
+  },
+  config?: AxiosRequestConfig,
+): Promise<PaginatedPostsResponse> {
   const { data } = await apiClient.get<PaginatedPostsResponse>('/posts/me', {
+    ...config,
     params,
   });
   return data;
@@ -32,17 +41,22 @@ export async function listMyPosts(params: {
 export async function listUserPosts(
   uid: string,
   params: { limit?: number; cursor?: string },
+  config?: AxiosRequestConfig,
 ): Promise<PaginatedPostsResponse> {
   const { data } = await apiClient.get<PaginatedPostsResponse>(
     `/users/${encodeURIComponent(uid)}/posts`,
-    { params },
+    { ...config, params },
   );
   return data;
 }
 
-export async function getPost(postId: string): Promise<Post> {
+export async function getPost(
+  postId: string,
+  config?: AxiosRequestConfig,
+): Promise<Post> {
   const { data } = await apiClient.get<Post>(
     `/posts/${encodeURIComponent(postId)}`,
+    config,
   );
   return data;
 }

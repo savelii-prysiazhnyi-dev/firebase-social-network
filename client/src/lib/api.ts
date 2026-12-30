@@ -81,8 +81,10 @@ export function createApiClient(
 ): AxiosInstance {
   const {
     baseURL = import.meta.env.VITE_API_BASE_URL || '/api',
-    getToken = async () =>
-      auth.currentUser ? auth.currentUser.getIdToken() : null,
+    getToken = async () => {
+      await auth.authStateReady();
+      return auth.currentUser ? auth.currentUser.getIdToken() : null;
+    },
   } = options;
 
   const client = axios.create({

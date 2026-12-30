@@ -35,6 +35,29 @@ describe('apiClient', () => {
     );
   });
 
+  it('preserves an explicit guest request without attaching the current token', async () => {
+    const getToken = vi.fn().mockResolvedValue('signed-in-token');
+    const client = createApiClient({ getToken });
+    const adapter = vi
+      .fn()
+      .mockImplementation((config: InternalAxiosRequestConfig) =>
+        Promise.resolve({
+          data: {},
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          config,
+        }),
+      );
+    client.defaults.adapter = adapter;
+
+    await client.get('/posts', { headers: { Authorization: false } });
+
+    expect(getToken).not.toHaveBeenCalled();
+    const config = adapter.mock.calls[0]?.[0] as InternalAxiosRequestConfig;
+    expect(config.headers.toJSON()).not.toHaveProperty('Authorization');
+  });
+
   it('normalizes structured NestJS AxiosError responses into ApiError', () => {
     const config = {
       headers: new AxiosHeaders(),

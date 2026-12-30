@@ -115,6 +115,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
 
+      if (uidChanged) setIsAuthLoading(true);
       void resolveUserVerified(user).then(verified => {
         if (authGenRef.current !== generation) return;
         setFirebaseUser(user);
