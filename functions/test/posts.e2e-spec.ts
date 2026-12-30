@@ -296,6 +296,52 @@ describe('Posts endpoints (e2e)', () => {
       .expect(400);
   });
 
+  it('scans sparse matches with a bounded cursor and handles ties in both orders', async () => {
+    const db = ctx.firebase.firestore;
+    const token = 'candidate' + Date.now().toString(36);
+    const refs = Array.from({ length: 105 }, (_, i) =>
+      db
+        .collection('posts')
+        .doc(token + '-' + String(105 - i).padStart(3, '0')),
+    );
+    const batch = db.batch();
+    refs.forEach((ref, i) =>
+      batch.set(ref, {
+        title: token,
+        text: i >= 100 ? 'rules' : 'app',
+        searchTokens: [token],
+        authorId: aliceUid,
+        createdAt: new Date(1700000000000),
+        hotScore: 42,
+      }),
+    );
+    await batch.commit();
+    try {
+      for (const sort of ['hot', 'latest']) {
+        const page = async (cursor?: string) =>
+          (
+            await request(ctx.app.getHttpServer())
+              .get('/api/posts')
+              .query({ q: token + ' rules', sort, limit: 2, cursor })
+              .expect(200)
+          ).body as PaginatedPostsResponse;
+        const first = await page();
+        expect(first.items).toEqual([]);
+        expect(first.nextCursor).toBeTruthy();
+        const second = await page(first.nextCursor!);
+        const third = await page(second.nextCursor!);
+        const fourth = await page(third.nextCursor!);
+        expect(
+          [...second.items, ...third.items, ...fourth.items].map(p => p.id),
+        ).toEqual(refs.slice(100).map(r => r.id));
+        expect(fourth.nextCursor).toBeNull();
+      }
+    } finally {
+      const cleanup = db.batch();
+      refs.forEach(ref => cleanup.delete(ref));
+      await cleanup.commit();
+    }
+  });
   it('searches posts by prefix and multi-word queries and re-indexes on edit', async () => {
     const server = ctx.app.getHttpServer();
     const token = `nebula${Date.now().toString(36)}`;

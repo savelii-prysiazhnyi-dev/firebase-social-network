@@ -113,7 +113,19 @@ export class PostsService {
     currentUser?: AuthenticatedUser,
   ): Promise<PaginatedPostsResponse> {
     const trimmedQuery = query.q?.trim();
-    if (trimmedQuery && this.algoliaService.isEnabled()) {
+    const continuingSearch =
+      trimmedQuery &&
+      query.cursor &&
+      this.algoliaService.isAlgoliaCursor(query.cursor);
+    if (continuingSearch && !this.algoliaService.isEnabled())
+      throw new ServiceUnavailableException(
+        'Search service temporarily unavailable, please retry',
+      );
+    if (
+      trimmedQuery &&
+      (!query.cursor || continuingSearch) &&
+      this.algoliaService.isEnabled()
+    ) {
       const algoliaPage = await this.algoliaService.searchPosts({
         query: trimmedQuery,
         limit: query.limit,
@@ -129,7 +141,7 @@ export class PostsService {
           currentUser?.uid,
         );
       }
-      if (this.algoliaService.isAlgoliaCursor(query.cursor)) {
+      if (continuingSearch) {
         throw new ServiceUnavailableException(
           'Search service temporarily unavailable, please retry',
         );

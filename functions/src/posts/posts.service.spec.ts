@@ -263,6 +263,25 @@ describe('PostsService', () => {
     );
   });
 
+  it('sticks with Firestore on recovery and never sends Algolia cursors to Firestore', async () => {
+    algolia.isEnabled.mockReturnValue(true);
+    repo.findFeed.mockResolvedValue({ items: [], nextCursor: null });
+    const query = {
+      sort: 'hot' as const,
+      limit: 20,
+      q: 'query',
+      cursor: 'firestore',
+    };
+    await service.listFeed(query);
+    expect(repo.findFeed).toHaveBeenCalledWith(query);
+    expect(algolia.searchPosts).not.toHaveBeenCalled();
+    algolia.isEnabled.mockReturnValue(false);
+    algolia.isAlgoliaCursor.mockReturnValue(true);
+    await expect(
+      service.listFeed({ ...query, cursor: 'algolia' }),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(repo.findFeed).toHaveBeenCalledTimes(1);
+  });
   it('uses Algolia search when enabled and falls back to Firestore when Algolia returns null', async () => {
     const rec = makeRecord({ id: 'post-algolia-1', title: 'Algolia hit' });
     algolia.isEnabled.mockReturnValue(true);

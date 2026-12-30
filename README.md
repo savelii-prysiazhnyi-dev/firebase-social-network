@@ -157,3 +157,5 @@ Each actor has one reaction notification per recipient and post. Switching type 
 ## Search ordering
 
 Search hides the feed sort switch and restores the previous selection when cleared. Algolia ranks by relevance with score and date as custom ranking criteria. The client requests hot order for Firestore fallback. Direct Firestore search callers can also request latest.
+
+Multi-term Firestore searches scan at most 100 candidates and one lookahead per request. Empty intermediate pages can have a continuation. Keep using Load more until the cursor is absent. A search keeps its original provider across pages. If Algolia becomes unavailable during pagination, retry the same page after HTTP 503.

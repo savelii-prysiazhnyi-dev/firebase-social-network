@@ -188,6 +188,7 @@ export class PostsRepository {
     q?: string;
   }): Promise<PaginatedPostRecords> {
     const { sort, limit, cursor, q } = params;
+    const parsed = cursor ? this.decodeCursor(cursor, sort) : undefined;
     const queryTokens = q ? extractQueryTokens(q) : [];
 
     // If a non-empty search query has no valid >=2-char tokens, return empty immediately
@@ -215,8 +216,7 @@ export class PostsRepository {
             .orderBy('createdAt', 'desc')
             .orderBy(FieldPath.documentId(), 'desc');
 
-    if (cursor) {
-      const parsed = this.decodeCursor(cursor, sort);
+    if (parsed) {
       if (parsed.mode === 'hot') {
         query = query.startAfter(parsed.hotScore, parsed.id);
       } else {
@@ -227,18 +227,40 @@ export class PostsRepository {
       }
     }
 
-    const snap = await query.limit(limit + 1).get();
-    const page = this.toPaginatedRecords(snap.docs, limit, sort);
     if (queryTokens.length <= 1) {
-      return page;
+      const snap = await query.limit(limit + 1).get();
+      return this.toPaginatedRecords(snap.docs, limit, sort);
     }
+    return this.scanMatches(query, queryTokens, limit, sort);
+  }
 
-    return {
-      items: page.items.filter(item =>
-        matchesAllQueryTokens(item.title, item.text, queryTokens),
-      ),
-      nextCursor: page.nextCursor,
-    };
+  private async scanMatches(
+    query: FirebaseFirestore.Query,
+    tokens: string[],
+    limit: number,
+    sort: 'hot' | 'latest',
+  ): Promise<PaginatedPostRecords> {
+    const items: PostRecord[] = [];
+    let remaining = 100;
+    let last: PostRecord | undefined;
+    while (remaining > 0) {
+      // A minimum batch avoids up to 100 round trips for tiny page sizes.
+      const batch = Math.min(remaining, Math.max(limit, 20));
+      const snap = await query.limit(batch + 1).get();
+      for (const doc of snap.docs) {
+        // This document is unconsumed lookahead. Resume after the previous candidate.
+        if (last && (items.length === limit || remaining === 0)) {
+          return { items, nextCursor: this.encodeCursor(last, sort) };
+        }
+        last = this.toPostRecord(doc.id, doc.data());
+        remaining--;
+        if (matchesAllQueryTokens(last.title, last.text, tokens))
+          items.push(last);
+      }
+      if (snap.size <= batch) break;
+      query = query.startAfter(snap.docs[snap.size - 1]);
+    }
+    return { items, nextCursor: null };
   }
 
   async findByAuthor(params: {
@@ -373,17 +395,15 @@ export class PostsRepository {
     }
 
     const last = items[items.length - 1];
+    return { items, nextCursor: this.encodeCursor(last, mode) };
+  }
+  private encodeCursor(last: PostRecord, mode: 'hot' | 'latest'): string {
     const payload: CursorPayload =
       mode === 'hot'
         ? { mode: 'hot', hotScore: last.hotScore, id: last.id }
         : { mode: 'latest', createdAtMs: last.createdAtMs, id: last.id };
 
-    return {
-      items,
-      nextCursor: Buffer.from(JSON.stringify(payload), 'utf8').toString(
-        'base64url',
-      ),
-    };
+    return Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
   }
 
   private decodeCursor(

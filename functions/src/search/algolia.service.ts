@@ -143,10 +143,12 @@ export class AlgoliaService {
       const parsed = JSON.parse(
         Buffer.from(raw, 'base64url').toString('utf8'),
       ) as Record<string, unknown>;
-      return parsed.mode === 'algolia';
+      if (parsed.mode !== 'algolia') return false;
     } catch {
       return false;
     }
+    this.decodeCursor(raw);
+    return true;
   }
 
   encodeCursor(page: number): string {
