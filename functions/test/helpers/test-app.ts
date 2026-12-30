@@ -1,8 +1,11 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
-import { ThrottlerGuard } from '@nestjs/throttler';
 import { AppModule } from '../../src/app.module.js';
 import { configureApp } from '../../src/app.setup.js';
+import {
+  IdentityThrottlerGuard,
+  IpThrottlerGuard,
+} from '../../src/common/guards/rate-limit.guard.js';
 import { FirebaseAdminService } from '../../src/firebase/firebase-admin.service.js';
 
 export interface TestAppContext {
@@ -31,9 +34,9 @@ export async function createTestApp(
   });
 
   if (!options.enableThrottling) {
-    builder
-      .overrideProvider(ThrottlerGuard)
-      .useValue({ canActivate: () => true });
+    for (const guard of [IpThrottlerGuard, IdentityThrottlerGuard]) {
+      builder.overrideProvider(guard).useValue({ canActivate: () => true });
+    }
   }
 
   const moduleRef = await builder.compile();

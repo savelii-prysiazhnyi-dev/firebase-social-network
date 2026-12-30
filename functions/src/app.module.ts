@@ -1,9 +1,14 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { CommentsModule } from './comments/comments.module.js';
 import { FirebaseAuthGuard } from './common/guards/firebase-auth.guard.js';
+import {
+  handlerPolicy,
+  IdentityThrottlerGuard,
+  IpThrottlerGuard,
+} from './common/guards/rate-limit.guard.js';
 import { configLoaders } from './config/index.js';
 import { validateEnv } from './config/env.validation.js';
 import { FirebaseAdminModule } from './firebase/firebase-admin.module.js';
@@ -21,12 +26,7 @@ import { UsersModule } from './users/users.module.js';
       validate: validateEnv,
       load: configLoaders,
     }),
-    ThrottlerModule.forRoot([
-      {
-        ttl: 60_000,
-        limit: 100,
-      },
-    ]),
+    ThrottlerModule.forRoot([handlerPolicy]),
     FirebaseAdminModule,
     RealtimeModule,
     SearchModule,
@@ -37,15 +37,20 @@ import { UsersModule } from './users/users.module.js';
     CommentsModule,
   ],
   providers: [
-    ThrottlerGuard,
+    IpThrottlerGuard,
     {
       provide: APP_GUARD,
-      useExisting: ThrottlerGuard,
+      useExisting: IpThrottlerGuard,
     },
     FirebaseAuthGuard,
     {
       provide: APP_GUARD,
       useExisting: FirebaseAuthGuard,
+    },
+    IdentityThrottlerGuard,
+    {
+      provide: APP_GUARD,
+      useExisting: IdentityThrottlerGuard,
     },
   ],
 })

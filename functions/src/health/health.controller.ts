@@ -1,7 +1,8 @@
 import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
-import { SkipThrottle, Throttle } from '@nestjs/throttler';
+import { SkipThrottle } from '@nestjs/throttler';
 import { Public } from '../common/decorators/public.decorator.js';
+import { IpOnlyThrottle } from '../common/guards/rate-limit.guard.js';
 import { FirebaseAdminService } from '../firebase/firebase-admin.service.js';
 
 const READY_CACHE_TTL_MS = 5_000;
@@ -23,7 +24,7 @@ export class HealthController {
   }
 
   @Get('ready')
-  @Throttle({ default: { ttl: 60_000, limit: 30 } })
+  @IpOnlyThrottle(30)
   @ApiOperation({
     summary: 'Readiness probe (verifies Firestore connectivity)',
   })

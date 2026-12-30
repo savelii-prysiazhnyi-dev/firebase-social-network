@@ -126,6 +126,14 @@ pnpm --dir client check
 
 Express trusts up to two proxy hops for Firebase Hosting. The observed forwarded chains were `[client, proxy]` through Hosting and `[client]` through the direct function URL. The shorter path can accept an untrusted address if the upstream preserves caller-supplied forwarding entries. Treat IP limits as best effort and never use this address for authorization.
 
+Each API instance keeps its own in-memory counters for 60 seconds. Requests pass through these checks in order.
+
+1. The global IP limit allows 500 requests across handlers before Firebase token verification. Rejected credentials count here.
+2. Firebase authentication applies the route's access policy.
+3. Each handler allows 100 requests per authenticated UID or 60 requests per anonymous IP. Different resource IDs share the handler's allowance.
+
+Liveness (`GET /api/health`) is exempt. Readiness (`GET /api/ready`) uses the global IP ceiling plus a 30-per-IP limit before authentication. It skips the identity limit. A blocked request returns HTTP 429 with `Retry-After` in seconds. Rate-limit headers describe the last applicable check. For example, a signed-out `GET /api/users/me` returns 401 with the global limit of 500.
+
 ## Account deletion
 
 After reauthentication within five minutes, `DELETE /api/users/me` returns **202 Accepted** with `{"status":"accepted"}` when the deletion job is durable. The browser signs out. Pending accounts cannot submit other API mutations. Cleanup runs in bounded pages and may take time. The API and client retain their existing timeouts.
