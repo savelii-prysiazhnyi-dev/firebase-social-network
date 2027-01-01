@@ -343,6 +343,42 @@ describe('Posts endpoints (e2e)', () => {
       await cleanup.commit();
     }
   });
+  it('orders search fallback by score or date and rejects invalid sorts and incompatible pages', async () => {
+    const db = ctx.firebase.firestore;
+    const token = 'rank' + Date.now().toString(36);
+    const refs = [db.collection('posts').doc(), db.collection('posts').doc()];
+    try {
+      await Promise.all(
+        refs.map((ref, i) =>
+          ref.set({
+            authorId: aliceUid,
+            title: token,
+            text: 'test',
+            searchTokens: [token],
+            hotScore: 100 - i,
+            createdAt: new Date(1700000000000 + i),
+          }),
+        ),
+      );
+      const search = (searchSort: string, cursor?: string) =>
+        request(ctx.app.getHttpServer())
+          .get('/api/posts')
+          .query({ q: token, searchSort, cursor, limit: 1 });
+      await search('invalid').expect(400);
+      for (const sort of ['relevant', 'hot', 'latest']) {
+        const first = (await search(sort).expect(200))
+          .body as PaginatedPostsResponse;
+        expect(first.items[0].id).toBe(refs[sort === 'latest' ? 1 : 0].id);
+        expect(first.nextCursor).toBeTruthy();
+        await search(
+          sort === 'latest' ? 'hot' : 'latest',
+          first.nextCursor!,
+        ).expect(400);
+      }
+    } finally {
+      await Promise.all(refs.map(ref => ref.delete()));
+    }
+  });
   it('dry runs and resumes Unicode token repair without editing content', async () => {
     const db = ctx.firebase.firestore;
     const ref = db.collection('posts').doc('zzzzzzunicode' + Date.now());

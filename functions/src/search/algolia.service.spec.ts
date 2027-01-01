@@ -109,4 +109,49 @@ describe('AlgoliaService', () => {
       service.searchPosts({ query: 'firebase', limit: 10 }),
     ).resolves.toBeNull();
   });
+
+  it.each([
+    ['relevant', 'custom', 'text-match'],
+    ['hot', 'custom_trending', 'popular'],
+    ['latest', 'custom_latest', 'recent'],
+  ] as const)(
+    'routes %s and binds continuation to its order',
+    async (sort, indexName, first) => {
+      const service = new AlgoliaService({
+        appId: 'APP',
+        apiKey: 'TEST',
+        indexName: 'custom',
+      });
+      searchSingleIndexMock.mockResolvedValue({
+        hits: [{ objectID: first }],
+        nbPages: 2,
+      });
+      const page = await service.searchPosts({ query: 'test', sort, limit: 1 });
+      expect(page?.postIds).toEqual([first]);
+      expect(searchSingleIndexMock).toHaveBeenCalledWith(
+        expect.objectContaining({ indexName }),
+      );
+      const cursor = page!.nextCursor!;
+      expect(service.isAlgoliaCursor(cursor, sort)).toBe(true);
+      expect(service.decodeCursor(cursor, sort)).toBe(1);
+      expect(() =>
+        service.isAlgoliaCursor(cursor, sort === 'hot' ? 'latest' : 'hot'),
+      ).toThrow(BadRequestException);
+    },
+  );
+
+  it('only accepts legacy pages for Relevant', () => {
+    const service = new AlgoliaService({
+      appId: 'APP',
+      apiKey: 'TEST',
+      indexName: 'custom',
+    });
+    const legacy = Buffer.from(
+      JSON.stringify({ mode: 'algolia', page: 3 }),
+    ).toString('base64url');
+    expect(service.decodeCursor(legacy, 'relevant')).toBe(3);
+    expect(() => service.decodeCursor(legacy, 'latest')).toThrow(
+      BadRequestException,
+    );
+  });
 });

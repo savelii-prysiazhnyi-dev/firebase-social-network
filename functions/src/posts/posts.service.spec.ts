@@ -263,6 +263,28 @@ describe('PostsService', () => {
     );
   });
 
+  it.each(['hot', 'latest', 'relevant'] as const)(
+    'passes %s through to Algolia and uses the corresponding Firestore order',
+    async searchSort => {
+      algolia.isEnabled.mockReturnValue(true);
+      algolia.searchPosts.mockResolvedValue(null);
+      repo.findFeed.mockResolvedValue({ items: [], nextCursor: null });
+      await service.listFeed({
+        q: 'test',
+        sort: 'latest',
+        searchSort,
+        limit: 1,
+      });
+      expect(algolia.searchPosts).toHaveBeenCalledWith(
+        expect.objectContaining({ sort: searchSort }),
+      );
+      expect(repo.findFeed).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sort: searchSort === 'latest' ? 'latest' : 'hot',
+        }),
+      );
+    },
+  );
   it('sticks with Firestore on recovery and never sends Algolia cursors to Firestore', async () => {
     algolia.isEnabled.mockReturnValue(true);
     repo.findFeed.mockResolvedValue({ items: [], nextCursor: null });

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { searchSorts } from '../../search/search-index.js';
 
 const POST_ID_REGEX = /^[a-zA-Z0-9_-]{8,64}$/;
 
@@ -78,6 +79,7 @@ export const updatePostSchema = z
 export type UpdatePostInput = z.infer<typeof updatePostSchema>;
 
 export const listPostsQuerySchema = z.object({
+  searchSort: z.enum(searchSorts).optional(),
   sort: z.enum(['hot', 'latest']).default('hot'),
   limit: z.coerce.number().int().min(1).max(50).default(20),
   cursor: z.string().trim().min(1).max(512).optional(),

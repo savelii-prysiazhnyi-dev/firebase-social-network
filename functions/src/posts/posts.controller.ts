@@ -10,7 +10,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import { Public } from '../common/decorators/public.decorator.js';
 import { DocumentIdPipe } from '../common/pipes/document-id.pipe.js';
@@ -27,6 +27,7 @@ import {
   type UpdatePostInput,
   updatePostSchema,
 } from './dto/post.schemas.js';
+import { searchSorts } from '../search/search-index.js';
 import { PostsService } from './posts.service.js';
 
 @ApiTags('Posts')
@@ -46,6 +47,22 @@ export class PostsController {
 
   @Get()
   @Public()
+  @ApiQuery({ name: 'q', required: false, type: String })
+  @ApiQuery({
+    name: 'sort',
+    required: false,
+    enum: ['hot', 'latest'],
+    description: 'Feed order and legacy Firestore fallback order',
+  })
+  @ApiQuery({
+    name: 'searchSort',
+    required: false,
+    enum: [...searchSorts],
+    description:
+      'Search only. Defaults to relevance on Algolia. Firestore orders relevant matches by hot score.',
+  })
+  @ApiQuery({ name: 'cursor', required: false, type: String })
+  @ApiQuery({ name: 'limit', required: false, type: Number })
   listFeed(
     @Query({ schema: listPostsQuerySchema }) query: ListPostsQuery,
     @CurrentUser({ optional: true }) user: AuthenticatedUser | undefined,

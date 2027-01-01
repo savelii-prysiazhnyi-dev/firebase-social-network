@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import type { ConfigType } from '@nestjs/config';
 import { type Algoliasearch, algoliasearch } from 'algoliasearch';
+import { searchIndices, type SearchSort } from './search-index.js';
 import { algoliaConfig } from '../config/algolia.config.js';
 
 export interface AlgoliaPostObject {
@@ -25,6 +26,7 @@ export interface AlgoliaSearchPage {
 interface AlgoliaCursorPayload {
   mode: 'algolia';
   page: number;
+  sort: SearchSort;
 }
 
 @Injectable()
@@ -103,6 +105,7 @@ export class AlgoliaService {
 
   async searchPosts(params: {
     query: string;
+    sort?: SearchSort;
     limit: number;
     cursor?: string;
   }): Promise<AlgoliaSearchPage | null> {
@@ -110,11 +113,12 @@ export class AlgoliaService {
       return null;
     }
 
-    const page = params.cursor ? this.decodeCursor(params.cursor) : 0;
+    const sort = params.sort ?? 'relevant';
+    const page = params.cursor ? this.decodeCursor(params.cursor, sort) : 0;
 
     try {
       const res = await this.client.searchSingleIndex<{ objectID: string }>({
-        indexName: this.indexName,
+        indexName: searchIndices(this.indexName)[sort],
         searchParams: {
           query: params.query,
           page,
@@ -128,7 +132,7 @@ export class AlgoliaService {
         .filter((id): id is string => typeof id === 'string' && id.length > 0);
       const nbPages = typeof res.nbPages === 'number' ? res.nbPages : 0;
       const nextCursor =
-        page + 1 < nbPages ? this.encodeCursor(page + 1) : null;
+        page + 1 < nbPages ? this.encodeCursor(page + 1, sort) : null;
 
       return { postIds, nextCursor };
     } catch (err) {
@@ -137,7 +141,7 @@ export class AlgoliaService {
     }
   }
 
-  isAlgoliaCursor(raw?: string): boolean {
+  isAlgoliaCursor(raw?: string, sort: SearchSort = 'relevant'): boolean {
     if (!raw) return false;
     try {
       const parsed = JSON.parse(
@@ -147,22 +151,23 @@ export class AlgoliaService {
     } catch {
       return false;
     }
-    this.decodeCursor(raw);
+    this.decodeCursor(raw, sort);
     return true;
   }
 
-  encodeCursor(page: number): string {
-    const payload: AlgoliaCursorPayload = { mode: 'algolia', page };
+  encodeCursor(page: number, sort: SearchSort = 'relevant'): string {
+    const payload: AlgoliaCursorPayload = { mode: 'algolia', page, sort };
     return Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
   }
 
-  decodeCursor(raw: string): number {
+  decodeCursor(raw: string, sort: SearchSort = 'relevant'): number {
     try {
       const parsed = JSON.parse(
         Buffer.from(raw, 'base64url').toString('utf8'),
       ) as Record<string, unknown>;
       if (
         parsed.mode === 'algolia' &&
+        (parsed.sort === undefined ? 'relevant' : parsed.sort) === sort &&
         typeof parsed.page === 'number' &&
         Number.isSafeInteger(parsed.page) &&
         parsed.page >= 0 &&
