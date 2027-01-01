@@ -1,3 +1,4 @@
+import { configureSearch } from './configure-search.js';
 import { algoliasearch } from 'algoliasearch';
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { FieldPath, getFirestore, Timestamp } from 'firebase-admin/firestore';
@@ -23,14 +24,7 @@ async function main(): Promise<void> {
   const db = getFirestore(app);
   const algolia = algoliasearch(appId, adminApiKey);
 
-  await algolia.setSettings({
-    indexName,
-    indexSettings: {
-      searchableAttributes: ['title', 'text'],
-      attributesForFaceting: ['filterOnly(authorId)'],
-      customRanking: ['desc(hotScore)', 'desc(createdAtMs)'],
-    },
-  });
+  await configureSearch(algolia, indexName);
 
   let lastId: string | null = null;
   let totalIndexed = 0;
@@ -67,7 +61,7 @@ async function main(): Promise<void> {
       };
     });
 
-    await algolia.saveObjects({ indexName, objects });
+    await algolia.saveObjects({ indexName, objects, waitForTasks: true });
     totalIndexed += objects.length;
     lastId = snap.docs[snap.docs.length - 1].id;
 
