@@ -10,13 +10,18 @@ import { useAuth } from '../auth/hooks';
 import { PostComposer } from '../posts/components/PostComposer';
 import { PostList } from '../posts/components/PostList';
 import { useFeedPosts } from '../posts/hooks';
-import type { FeedSort } from '../posts/types';
+import type { FeedSort, SearchSort } from '../posts/types';
 import { NewPostsBanner } from '../realtime/components/NewPostsBanner';
 import { useNewPostsSignal } from '../realtime/hooks';
 
 const SORT_OPTIONS = [
   { value: 'hot', label: 'Trending', icon: 'trending' },
   { value: 'latest', label: 'Latest', icon: 'clock' },
+] as const;
+
+const SEARCH_OPTIONS = [
+  { value: 'relevant', label: 'Relevant' },
+  ...SORT_OPTIONS.map(({ value, label }) => ({ value, label })),
 ] as const;
 
 interface FeedLocationState {
@@ -36,7 +41,12 @@ export function FeedPage() {
   const state = location.state as FeedLocationState | null;
   const focusToken = state?.focusComposer;
 
-  const effectiveSort = query ? 'hot' : sort;
+  const requestedSort = searchParams.get('searchSort');
+  const searchSort: SearchSort =
+    requestedSort === 'hot' || requestedSort === 'latest'
+      ? requestedSort
+      : 'relevant';
+  const effectiveSort = query ? searchSort : sort;
   const feedQuery = useFeedPosts(effectiveSort, query);
   const { hasNewPosts, acknowledge } = useNewPostsSignal(
     firebaseUser?.uid ?? null,
@@ -80,7 +90,7 @@ export function FeedPage() {
             ' We couldn’t sign you out. Please sign out manually on this device.'}
         </Alert>
       )}
-      <div className="mb-4 flex items-center justify-between">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-lg font-semibold">
           {query ? 'Search results' : 'Feed'}
         </h1>
@@ -105,6 +115,21 @@ export function FeedPage() {
         </div>
       </div>
 
+      {query && (
+        <div className="mb-3">
+          <SegmentedControl<SearchSort>
+            ariaLabel="Sort search results"
+            options={SEARCH_OPTIONS}
+            value={searchSort}
+            onChange={value =>
+              setSearchParams(
+                { q: query, searchSort: value },
+                { replace: true },
+              )
+            }
+          />
+        </div>
+      )}
       {query ? (
         <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-border-subtle bg-bg-surface px-3.5 py-2.5 text-[13px]">
           <span className="truncate text-text-secondary">

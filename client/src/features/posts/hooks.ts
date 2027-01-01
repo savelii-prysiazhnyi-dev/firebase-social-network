@@ -17,7 +17,7 @@ import {
   listUserPosts,
   updatePost,
 } from './api';
-import type { CreatePostInput, FeedSort, UpdatePostInput } from './types';
+import type { CreatePostInput, SearchSort, UpdatePostInput } from './types';
 
 import { viewerPostsKey, patchPosts, nextCursor } from './cache';
 export { viewerPostsKey, POSTS_QUERY_KEY } from './cache';
@@ -74,17 +74,18 @@ function usePostList(options: {
   }
   return { ...result, refresh };
 }
-export function useFeedPosts(sort: FeedSort, query = '', limit = 20) {
+export function useFeedPosts(sort: SearchSort, query = '', limit = 20) {
   const { key, enabled, user } = usePostViewer();
   const normalizedQuery = query.trim();
-  const order = normalizedQuery ? 'hot' : sort;
+  const feedSort = sort === 'relevant' ? 'hot' : sort;
+  const order = normalizedQuery ? sort : feedSort;
   return usePostList({
     queryKey: [...key, 'feed', order, normalizedQuery, limit],
     enabled,
     queryFn: async ({ pageParam, signal }) =>
       listPosts(
         {
-          sort: order,
+          ...(normalizedQuery ? { searchSort: order } : { sort: feedSort }),
           limit,
           cursor: pageParam ?? undefined,
           q: normalizedQuery || undefined,

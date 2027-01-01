@@ -3,6 +3,7 @@ import { apiClient, mutationAuthConfig } from '../../lib/api';
 import type {
   CreatePostInput,
   FeedSort,
+  SearchSort,
   PaginatedPostsResponse,
   Post,
   UpdatePostInput,
@@ -11,6 +12,7 @@ import type {
 export async function listPosts(
   params: {
     sort?: FeedSort;
+    searchSort?: SearchSort;
     limit?: number;
     cursor?: string;
     q?: string;

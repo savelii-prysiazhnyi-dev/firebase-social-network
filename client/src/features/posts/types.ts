@@ -1,4 +1,5 @@
 export type FeedSort = 'hot' | 'latest';
+export type SearchSort = FeedSort | 'relevant';
 
 export type PostReactionType = 'like' | 'dislike';
 

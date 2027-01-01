@@ -51,6 +51,32 @@ function renderQueries() {
 describe('viewer-dependent post queries', () => {
   beforeEach(() => vi.clearAllMocks());
 
+  it.each(['relevant', 'hot', 'latest'] as const)(
+    'isolates %s search pages and sends the same order on continuation',
+    async sort => {
+      mocks.auth.mockReturnValue({ firebaseUser: null, isAuthLoading: false });
+      function Probe() {
+        useFeedPosts(sort, ' query ');
+        return null;
+      }
+      renderToString(createElement(Probe));
+      const options = mocks.query.mock.calls[0][0];
+      expect(options.queryKey).toEqual([
+        'posts',
+        null,
+        'feed',
+        sort,
+        'query',
+        20,
+      ]);
+      const signal = new AbortController().signal;
+      await options.queryFn({ pageParam: 'next', signal });
+      expect(mocks.listPosts).toHaveBeenCalledWith(
+        { q: 'query', searchSort: sort, limit: 20, cursor: 'next' },
+        { signal, headers: { Authorization: false } },
+      );
+    },
+  );
   it('keeps Latest for whitespace-only searches', () => {
     mocks.auth.mockReturnValue({ firebaseUser: null, isAuthLoading: false });
     function Probe() {
@@ -86,7 +112,7 @@ describe('viewer-dependent post queries', () => {
       'posts',
       'alice',
       'feed',
-      'hot',
+      'latest',
       'search',
       20,
     ]);
@@ -134,12 +160,12 @@ describe('viewer-dependent post queries', () => {
 
     await alice[0].queryFn(context);
     expect(mocks.listPosts).toHaveBeenLastCalledWith(
-      { sort: 'hot', limit: 20, cursor: undefined, q: 'search' },
+      { searchSort: 'latest', limit: 20, cursor: undefined, q: 'search' },
       { signal, headers: { Authorization: 'Bearer alice-token' } },
     );
     await guest[0].queryFn(context);
     expect(mocks.listPosts).toHaveBeenLastCalledWith(
-      { sort: 'hot', limit: 20, cursor: undefined, q: 'search' },
+      { searchSort: 'latest', limit: 20, cursor: undefined, q: 'search' },
       { signal, headers: { Authorization: false } },
     );
   });

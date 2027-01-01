@@ -112,20 +112,20 @@ pnpm --dir client check
      # Runtime credentials are bound through Secret Manager.
      # ALGOLIA_INDEX_NAME=chirp_posts
      ```
-   **Before deploying with Algolia enabled**, configure a restricted key for the posts index in Secret Manager with `npx -y firebase-tools@latest functions:secrets:set ALGOLIA_API_KEY -P prod`. Verify search, save, partial update, delete, filtered deletion by author and task polling on a disposable index. Remove the old ordinary runtime admin key. Keep the GitHub admin secret only for manual reindexing.
+   **Before deploying with Algolia enabled**, configure a restricted runtime key in Secret Manager with `npx -y firebase-tools@latest functions:secrets:set ALGOLIA_API_KEY -P prod`. Verify search, save, partial update, delete, filtered deletion by author and task polling on a disposable index. Use two separate server keys restricted to the exact primary index (default `chirp_posts`) and its `_trending` and `_latest` indices. The runtime key needs `search`, `addObject`, `deleteObject` and `deleteIndex` (required by filtered author deletion). Keep a separate restricted key with `settings`, `editSettings` and `addObject` in the GitHub Actions secret `ALGOLIA_ADMIN_API_KEY` for manual reindexing.
 
    A nonempty `ALGOLIA_APP_ID` during deployment enables secret binding for `api` and `processAccountDeletion`. Check the deployment identity and both runtime identities have the required access. Recovery only dispatches jobs. Missing runtime credentials fail startup for enabled consumers. For disabled installations omit the app ID. Use a local restricted key only in standalone development and a local secret override in the Functions emulator. Verify both bindings after rollout and rotate the former admin credential, updating the manual workflow secret. Roll back only to a compatible secret-bound revision.
 
-4. Build the frontend and deploy to `prod`:
-   ```bash
-   pnpm --dir client build
-   npx -y firebase-tools@latest deploy -P prod
-   ```
-5. *(Optional — Algolia backfill)* If you enable Algolia on an existing dataset, trigger the manual **Reindex Algolia** workflow (`.github/workflows/algolia-reindex.yml`) from GitHub Actions, or run once locally with `ALGOLIA_APP_ID`, `ALGOLIA_ADMIN_API_KEY`, and `FIREBASE_PROJECT_ID` set:
+4. **Algolia-enabled deployments** require two standard replicas. Confirm capacity for roughly three times the primary record count and check that both names are available or already attached to this primary. Run **Reindex Algolia** from the revision with replica support on `master` before enabling the new sorts. It configures ranking, preserves unrelated replica declarations, waits for tasks and upserts Firestore posts on the primary. It does not purge stale IDs. To run locally with the same index name, set `ALGOLIA_APP_ID`, `ALGOLIA_ADMIN_API_KEY`, `FIREBASE_PROJECT_ID` and optionally `ALGOLIA_INDEX_NAME`:
    ```bash
    pnpm --dir functions algolia:reindex
    ```
 
+5. Deploy backend support before releasing the updated frontend. For a full manual deployment to `prod`:
+   ```bash
+   pnpm --dir client build
+   npx -y firebase-tools@latest deploy -P prod
+   ```
 ## API rate limiting
 
 Express trusts up to two proxy hops for Firebase Hosting. The observed forwarded chains were `[client, proxy]` through Hosting and `[client]` through the direct function URL. The shorter path can accept an untrusted address if the upstream preserves caller-supplied forwarding entries. Treat IP limits as best effort and never use this address for authorization.
@@ -160,7 +160,15 @@ Each actor has one reaction notification per recipient and post. Switching type 
 
 ## Search ordering
 
-Search hides the feed sort switch and restores the previous selection when cleared. Algolia ranks by relevance with score and date as custom ranking criteria. The client requests hot order for Firestore fallback. Direct Firestore search callers can also request latest.
+The feed uses `sort=hot|latest`. A new search defaults to Relevant. Clearing search restores the previous feed selection. Search requests use `GET /api/posts?q=…&searchSort=relevant|hot|latest`. With no `searchSort`, Algolia keeps relevance ordering and Firestore honors the legacy `sort` parameter.
+
+| Search choice | Algolia index and order | Firestore fallback |
+| --- | --- | --- |
+| Relevant | Primary, text relevance then score and date | Hot score |
+| Trending | `_trending`, highest hot score first | Hot score |
+| Latest | `_latest`, newest first | Creation time |
+
+Start each sort from page one. Algolia cursors include the selected order. Legacy Algolia cursors work only for Relevant. To verify a request, search with `limit=1` and a common term. Decode the nonempty `nextCursor` as base64url JSON locally. A mode of `algolia` confirms Algolia served the page. Modes `hot` and `latest` indicate Firestore. A null cursor is inconclusive.
 
 Multi-term Firestore searches scan at most 100 candidates and one lookahead per request. Empty intermediate pages can have a continuation. Keep using Load more until the cursor is absent. A search keeps its original provider across pages. If Algolia becomes unavailable during pagination, retry the same page after HTTP 503.
 
