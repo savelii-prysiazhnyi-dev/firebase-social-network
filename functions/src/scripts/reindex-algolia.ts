@@ -3,7 +3,8 @@ import { algoliasearch } from 'algoliasearch';
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { FieldPath, getFirestore, Timestamp } from 'firebase-admin/firestore';
 
-async function main(): Promise<void> {
+async function main(log: (message: string) => void): Promise<void> {
+  log('Starting Algolia reindex');
   const appId = process.env.ALGOLIA_APP_ID?.trim();
   const adminApiKey = process.env.ALGOLIA_ADMIN_API_KEY?.trim();
   const indexName = process.env.ALGOLIA_INDEX_NAME?.trim() || 'chirp_posts';
@@ -24,13 +25,13 @@ async function main(): Promise<void> {
   const db = getFirestore(app);
   const algolia = algoliasearch(appId, adminApiKey);
 
-  await configureSearch(algolia, indexName);
+  await configureSearch(algolia, indexName, log);
 
   let lastId: string | null = null;
   let totalIndexed = 0;
   const batchSize = 200;
 
-  while (true) {
+  for (let batch = 1; ; batch++) {
     let query = db
       .collection('posts')
       .orderBy(FieldPath.documentId())
@@ -40,7 +41,9 @@ async function main(): Promise<void> {
       query = query.startAfter(lastId);
     }
 
+    log(`Reading Firestore batch ${batch}`);
     const snap = await query.get();
+    log(`Read ${snap.size} posts in batch ${batch}`);
     if (snap.empty) {
       break;
     }
@@ -61,8 +64,10 @@ async function main(): Promise<void> {
       };
     });
 
+    log(`Uploading batch ${batch} to ${indexName} and waiting for indexing`);
     await algolia.saveObjects({ indexName, objects, waitForTasks: true });
     totalIndexed += objects.length;
+    log(`Indexed batch ${batch} (${totalIndexed} posts total)`);
     lastId = snap.docs[snap.docs.length - 1].id;
 
     if (snap.docs.length < batchSize) {
@@ -70,12 +75,28 @@ async function main(): Promise<void> {
     }
   }
 
+  log(`Indexed ${totalIndexed} post(s) into Algolia index "${indexName}".`);
+}
+
+const started = performance.now();
+let stage = '';
+function log(message: string) {
+  stage = message;
   console.log(
-    `Indexed ${totalIndexed} post(s) into Algolia index "${indexName}".`,
+    `[${((performance.now() - started) / 1000).toFixed(1)}s] ${message}`,
   );
 }
 
-main().catch((err: unknown) => {
-  console.error('Algolia reindex failed:', err);
-  process.exit(1);
-});
+const heartbeat = setInterval(() => {
+  console.log(
+    `[${Math.floor((performance.now() - started) / 1000)}s] Still running — ${stage}`,
+  );
+}, 30_000);
+heartbeat.unref();
+
+main(log)
+  .finally(() => clearInterval(heartbeat))
+  .catch((err: unknown) => {
+    console.error('Algolia reindex failed:', err);
+    process.exit(1);
+  });

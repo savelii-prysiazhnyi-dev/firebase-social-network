@@ -6,15 +6,23 @@ type SettingsClient = Pick<
   'getSettings' | 'indexExists' | 'setSettings' | 'waitForTask'
 >;
 
-export async function configureSearch(client: SettingsClient, primary: string) {
+export async function configureSearch(
+  client: SettingsClient,
+  primary: string,
+  log: (message: string) => void,
+) {
   const names = searchIndices(primary);
-  const current = (await client.indexExists({ indexName: primary }))
+  log(`Checking primary index ${primary}`);
+  const exists = await client.indexExists({ indexName: primary });
+  if (exists) log(`Reading settings for ${primary}`);
+  const current = exists
     ? await client.getSettings({ indexName: primary })
     : undefined;
   if (current?.primary) throw new Error('Configured posts index is a replica');
   const replicas = new Set(current?.replicas);
   for (const indexName of [names.hot, names.latest]) {
     if (replicas.has(indexName)) continue;
+    log(`Checking replica name ${indexName}`);
     if (
       replicas.has('virtual(' + indexName + ')') ||
       (await client.indexExists({ indexName }))
@@ -44,6 +52,7 @@ export async function configureSearch(client: SettingsClient, primary: string) {
     customRanking: string[],
     attached?: string[],
   ) {
+    log(`Submitting settings for ${indexName}`);
     const { taskID } = await client.setSettings({
       indexName,
       indexSettings: {
@@ -53,7 +62,9 @@ export async function configureSearch(client: SettingsClient, primary: string) {
         ...(attached && { replicas: attached }),
       },
     });
+    log(`Waiting for ${indexName} settings task ${taskID}`);
     await client.waitForTask({ indexName, taskID });
+    log(`Published ${indexName} settings task ${taskID}`);
   }
 
   const score = 'desc(hotScore)';

@@ -19,9 +19,16 @@ describe('configureSearch', () => {
     'preserves unrelated declarations and configures standard replicas with $existing',
     async ({ existing }) => {
       const client = mockClient(['virtual(other)', ...existing]);
-      await configureSearch(client, 'posts');
+      const log = vi.fn();
+      await configureSearch(client, 'posts', log);
       const names = ['posts', 'posts_trending', 'posts_latest'];
       for (const [i, indexName] of names.entries()) {
+        expect(log).toHaveBeenCalledWith(
+          `Waiting for ${indexName} settings task 42`,
+        );
+        expect(log).toHaveBeenCalledWith(
+          `Published ${indexName} settings task 42`,
+        );
         expect(client.waitForTask).toHaveBeenNthCalledWith(i + 1, {
           indexName,
           taskID: 42,
@@ -49,7 +56,7 @@ describe('configureSearch', () => {
   it('stops before changing settings when a target is already in use', async () => {
     const client = mockClient([]);
     client.indexExists.mockResolvedValue(true);
-    await expect(configureSearch(client, 'posts')).rejects.toThrow(
+    await expect(configureSearch(client, 'posts', vi.fn())).rejects.toThrow(
       'posts_trending',
     );
     expect(client.setSettings).not.toHaveBeenCalled();
