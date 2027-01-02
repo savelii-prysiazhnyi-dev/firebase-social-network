@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { configureSearch } from './configure-search.js';
 
+vi.mock('node:timers/promises', () => ({ setTimeout: vi.fn() }));
+
 function mockClient(replicas: string[]) {
   return {
     indexExists: vi.fn(({ indexName }: { indexName: string }) =>
@@ -8,7 +10,7 @@ function mockClient(replicas: string[]) {
     ),
     getSettings: vi.fn().mockResolvedValue({ replicas }),
     setSettings: vi.fn().mockResolvedValue({ taskID: 42 }),
-    waitForTask: vi.fn(),
+    getTask: vi.fn().mockResolvedValue({ status: 'published' }),
   };
 }
 
@@ -29,7 +31,7 @@ describe('configureSearch', () => {
         expect(log).toHaveBeenCalledWith(
           `Published ${indexName} settings task 42`,
         );
-        expect(client.waitForTask).toHaveBeenNthCalledWith(i + 1, {
+        expect(client.getTask).toHaveBeenNthCalledWith(i + 1, {
           indexName,
           taskID: 42,
         });
@@ -53,6 +55,43 @@ describe('configureSearch', () => {
       ]);
     },
   );
+  it('reports pending responses and waits for publication before configuring replicas', async () => {
+    const client = mockClient([]);
+    client.getTask.mockResolvedValueOnce({ status: 'notPublished' });
+    const log = vi.fn();
+    await configureSearch(client, 'posts', log);
+    expect(log).toHaveBeenCalledWith(
+      'posts settings task 42 poll 1/100 returned notPublished',
+    );
+    expect(log).toHaveBeenCalledWith(
+      'posts settings task 42 poll 2/100 returned published',
+    );
+    expect(client.getTask).toHaveBeenNthCalledWith(2, {
+      indexName: 'posts',
+      taskID: 42,
+    });
+  });
+
+  it('stops after 100 pending responses without configuring replicas', async () => {
+    const client = mockClient([]);
+    client.getTask.mockResolvedValue({ status: 'notPublished' });
+    await expect(configureSearch(client, 'posts', vi.fn())).rejects.toThrow(
+      'posts settings task 42 poll 100/100 returned notPublished',
+    );
+    expect(client.getTask).toHaveBeenCalledTimes(100);
+    expect(client.setSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it('propagates a rejected poll without submitting replica settings', async () => {
+    const client = mockClient([]);
+    client.getTask.mockRejectedValueOnce(new Error('Forbidden'));
+    await expect(configureSearch(client, 'posts', vi.fn())).rejects.toThrow(
+      'Forbidden',
+    );
+    expect(client.getTask).toHaveBeenCalledTimes(1);
+    expect(client.setSettings).toHaveBeenCalledTimes(1);
+  });
+
   it('stops before changing settings when a target is already in use', async () => {
     const client = mockClient([]);
     client.indexExists.mockResolvedValue(true);

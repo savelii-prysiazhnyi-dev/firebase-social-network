@@ -1,9 +1,10 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import type { Algoliasearch } from 'algoliasearch';
 import { searchIndices } from '../search/search-index.js';
 
 type SettingsClient = Pick<
   Algoliasearch,
-  'getSettings' | 'indexExists' | 'setSettings' | 'waitForTask'
+  'getSettings' | 'indexExists' | 'setSettings' | 'getTask'
 >;
 
 export async function configureSearch(
@@ -63,7 +64,20 @@ export async function configureSearch(
       },
     });
     log(`Waiting for ${indexName} settings task ${taskID}`);
-    await client.waitForTask({ indexName, taskID });
+    // Match algoliasearch 5.68's waitForTask retry budget and backoff.
+    const maxPolls = 100;
+    for (let poll = 1; ; poll++) {
+      const { status } = await client.getTask({ indexName, taskID });
+      const detail = `${indexName} settings task ${taskID} poll ${poll}/${maxPolls} returned ${status}`;
+      log(detail);
+      if (status === 'published') break;
+      if (poll === maxPolls) {
+        throw new Error(
+          `Stopped waiting after ${detail}. Check the task before retrying.`,
+        );
+      }
+      await delay(Math.min(poll * 200, 5000));
+    }
     log(`Published ${indexName} settings task ${taskID}`);
   }
 
